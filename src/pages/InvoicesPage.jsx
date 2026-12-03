@@ -148,7 +148,7 @@ export default function InvoicesPage() {
       const next={...line,[key]:value};
       if(key==='productId'){
         const product=products.find(p=>getId(p)===value);
-        next.unitCode=product?.baseUnitCode||'';
+        next.unitCode=product?.baseUnitCode||'kg';
         const availableTiers=(product?.prices||[]).map(price=>price.tierCode);
         next.priceTierCode=availableTiers.includes(line.priceTierCode)
           ? line.priceTierCode
@@ -165,7 +165,7 @@ export default function InvoicesPage() {
 
   function unitsForLine(line){
     const product=products.find(p=>getId(p)===line.productId);
-    const codes=[product?.baseUnitCode,product?.secondaryUnitCode].filter(Boolean);
+    const codes=[product?.baseUnitCode||'kg',product?.secondaryUnitCode].filter(Boolean);
     const options=units.filter(unit=>codes.includes(unit.code)).map(unit=>({value:unit.code,label:unit.name}));
     if(codes.includes('kg')&&!options.some(unit=>unit.value==='kg'))options.unshift({value:'kg',label:'کیلوگرم'});
     return options;
