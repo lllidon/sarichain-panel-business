@@ -157,6 +157,7 @@ export default function InvoicesPage() {
       <span className="invoice-line-stock">
         <small>موجودی</small>
         <strong>{inventoryLoading?'در حال دریافت':inventoryError?'نامشخص':!warehouseId?'انتخاب انبار':!can('inventory.read')?'—':`${formatNumber(stock?.availableSelected??0,3)} ${unitName}`}</strong>
+        {line.unitCode!==product.baseUnitCode&&can('inventory.read')&&<small>موجودی پایه: {formatNumber(stock?.availableBase??0,3)} {baseUnitName}</small>}
       </span>
       <span className="invoice-line-conversion">
         <small>تبدیل واحد</small>
@@ -184,7 +185,8 @@ export default function InvoicesPage() {
         pricedLines:sum.pricedLines+(line.productId&&price!==null?1:0),
       };
     },{quantity:0,gross:0,discount:0,pricedLines:0});
-    return {...totals,net:totals.gross-totals.discount};
+    const currencyCode=products.find(product=>lines.some(line=>line.productId===getId(product)))?.currencyCode||'IRR';
+    return {...totals,net:totals.gross-totals.discount,currencyCode};
   },[lines,products]);
 
   async function createInvoice(event){
@@ -317,9 +319,9 @@ export default function InvoicesPage() {
           <div className="invoice-cart-summary-grid">
             <div><span>جمع تعدادهای واردشده</span><strong>{formatNumber(cartSummary.quantity,3)}</strong><small>با واحدهای درج‌شده در هر ردیف</small></div>
             <div><span>تعداد ردیف کالا</span><strong>{formatNumber(lines.filter(line=>line.productId).length,0)}</strong></div>
-            <div><span>مبلغ قبل از تخفیف</span><strong>{formatMoney(cartSummary.gross,'IRR')}</strong></div>
-            <div><span>تخفیف کل</span><strong className="invoice-summary-discount">{formatMoney(cartSummary.discount,'IRR')}</strong></div>
-            <div className="invoice-summary-net"><span>جمع پس از تخفیف</span><strong>{formatMoney(cartSummary.net,'IRR')}</strong><small>قبل از مالیات</small></div>
+            <div><span>مبلغ قبل از تخفیف</span><strong>{formatMoney(cartSummary.gross,cartSummary.currencyCode)}</strong></div>
+            <div><span>تخفیف کل</span><strong className="invoice-summary-discount">{formatMoney(cartSummary.discount,cartSummary.currencyCode)}</strong></div>
+            <div className="invoice-summary-net"><span>جمع پس از تخفیف</span><strong>{formatMoney(cartSummary.net,cartSummary.currencyCode)}</strong><small>قبل از مالیات</small></div>
           </div>
         </section>
         <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
