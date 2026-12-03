@@ -66,6 +66,37 @@ export default function ProductsPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+    const linkedProducts = products.filter(product => product.coreProductId);
+    if (!linkedProducts.length) return;
+    let active = true;
+    let attempts = 0;
+    let timeout;
+    const refreshSyncStatus = async () => {
+      attempts += 1;
+      try {
+        const result = await api.get('/inventory/marketplace-sync/status');
+        if (!active) return;
+        const items = result.items || [];
+        setMarketplaceSyncStates(items);
+        const byProduct = new Map(items.map(item => [String(item.productId || item._id), item]));
+        const completed = linkedProducts.every(product => {
+          const state = byProduct.get(getId(product));
+          return state && state.status !== 'pending';
+        });
+        if (completed || attempts >= 12) return;
+      } catch {
+        if (attempts >= 12) return;
+      }
+      if (active && attempts < 12) timeout = setTimeout(refreshSyncStatus, 5000);
+    };
+    timeout = setTimeout(refreshSyncStatus, 2500);
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+    };
+  }, [products]);
+
   const loadCore = useCallback(async () => {
     if (tab !== 'core') return;
     setCoreLoading(true);
