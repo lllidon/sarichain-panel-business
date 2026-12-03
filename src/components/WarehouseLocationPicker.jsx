@@ -179,9 +179,8 @@ export default function WarehouseLocationPicker({ value, onChange }) {
 
   const filteredCities = useMemo(() => {
     const search = normalize(citySearch);
-    if (!search) return cities;
-    return cities.filter(city => normalize(city.name).includes(search));
-  }, [cities, citySearch]);
+    return cities.filter(city => city.code === cityCode || !search || normalize(city.name).includes(search));
+  }, [cities, cityCode, citySearch]);
 
   function selectProvince(code) {
     const province = provinces.find(item => item.code === code);
