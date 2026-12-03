@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Boxes, Plus, RefreshCw, Warehouse as WarehouseIcon } from 'lucide-react';
+import { ArrowLeftRight, Boxes, Plus, Warehouse as WarehouseIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDate, formatMoney, formatNumber, getId, makeIdempotencyKey, statusLabel } from '../lib/format';
 import PageHeader from '../components/PageHeader';
@@ -25,7 +25,6 @@ export default function InventoryPage(){
   const [form,setForm]=useState(blankOperation);
   const [warehouseForm,setWarehouseForm]=useState({code:'',name:'',address:'',description:''});
   const [saving,setSaving]=useState(false);
-  const [syncingMarketplace,setSyncingMarketplace]=useState(false);
   const [error,setError]=useState('');
   const [success,setSuccess]=useState('');
 
@@ -62,20 +61,6 @@ export default function InventoryPage(){
     finally{setSaving(false);}
   }
 
-  async function syncMarketplace(){
-    setSyncingMarketplace(true);setError('');setSuccess('');
-    try{
-      const result=await api.post('/inventory/marketplace-sync',{});
-      setSuccess(
-        `همگام‌سازی دهات انجام شد: ${result.published||0} محصول منتشر، ${result.disabled||0} مورد غیرفعال و ${result.skipped||0} مورد نیازمند تکمیل است.`
-      );
-      const notices=(result.items||[]).filter(item=>item.status==='failed'||item.status==='skipped');
-      if(notices.length){
-        setError(notices.slice(0,4).map(item=>item.name+': '+(item.message||item.reason||'نیازمند بررسی')).join('؛ '));
-      }
-    }catch(err){setError(err.message||'همگام‌سازی با دهات ناموفق بود.');}
-    finally{setSyncingMarketplace(false);}
-  }
 
   async function saveWarehouse(event){
     event.preventDefault();setSaving(true);setError('');
@@ -119,9 +104,6 @@ export default function InventoryPage(){
     <button className="button button-soft" onClick={()=>openOperation('receipt')}><Plus size={16}/> رسید کالا</button>
     <button className="button button-ghost" onClick={()=>openOperation('adjustment')}>اصلاح موجودی</button>
     <button className="button button-ghost" onClick={()=>openOperation('transfer')}><ArrowLeftRight size={16}/> انتقال</button>
-    <button className="button button-ghost" onClick={syncMarketplace} disabled={syncingMarketplace}>
-      <RefreshCw size={16} /> {syncingMarketplace?'در حال همگام‌سازی...':'همگام‌سازی با دهات'}
-    </button>
   </div>:null;
 
   return <>
