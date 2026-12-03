@@ -85,7 +85,7 @@ export default function ProductsPage() {
     return options;
   }, [units]);
   const secondaryUnitOptions = useMemo(() => {
-    const baseDimension = units.find((unit) => unit.code === form.baseUnitCode)?.dimension;
+    const baseDimension = units.find((unit) => unit.code === form.baseUnitCode)?.dimension || (form.baseUnitCode === 'kg' ? 'mass' : undefined);
     return units
       .filter((unit) => unit.code !== form.baseUnitCode && areUnitDimensionsCompatible(baseDimension, unit.dimension))
       .map((unit) => ({ value:unit.code, label:unit.name + ' (' + unit.code + ')' }));
@@ -96,7 +96,7 @@ export default function ProductsPage() {
 
   function update(name, value) { setForm((current) => ({ ...current, [name]: value })); }
   function updateBaseUnit(value) {
-    const nextBaseDimension = units.find((unit) => unit.code === value)?.dimension;
+    const nextBaseDimension = units.find((unit) => unit.code === value)?.dimension || (value === 'kg' ? 'mass' : undefined);
     setForm((current) => {
       const selectedSecondary = units.find((unit) => unit.code === current.secondaryUnitCode);
       return {
