@@ -150,29 +150,42 @@ export default function InvoicesPage() {
     const price=lineUnitPrice(line);
     const unitName=units.find(unit=>unit.code===line.unitCode)?.name||line.unitCode||'—';
     const baseUnitName=units.find(unit=>unit.code===product.baseUnitCode)?.name||product.baseUnitCode;
+    const factor=unitFactor(product,line.unitCode);
     const currencyCode=product.currencyCode||'IRR';
-    const gross=price===null?null:Math.round((Number(line.quantity)||0)*price);
-    const net=gross===null?null:Math.max(0,gross-(Number(line.discountMinor)||0));
-    return <div className={`invoice-line-insights${stock?.shortage?' invoice-line-insights-warning':''}`}>
-      <div className="invoice-line-metric">
-        <span>موجودی در انبار انتخاب‌شده</span>
-        {inventoryLoading?<strong>در حال دریافت...</strong>:inventoryError?<strong className="invoice-line-error">نامشخص</strong>:!warehouseId?<strong>ابتدا انبار را انتخاب کنید</strong>:!can('inventory.read')?<strong>بدون دسترسی</strong>:<>
-          <strong>{formatNumber(stock?.availableSelected??0,3)} {unitName}</strong>
-          {line.unitCode!==product.baseUnitCode&&<small>معادل {formatNumber(stock?.availableBase??0,3)} {baseUnitName}</small>}
-        </>}
-      </div>
-      <div className="invoice-line-metric">
-        <span>قیمت واحد ({unitName})</span>
-        <strong>{price===null?'برای این سطح قیمت تعریف نشده':formatMoney(price,currencyCode)}</strong>
-      </div>
-      <div className="invoice-line-metric">
-        <span>جمع ردیف پس از تخفیف، قبل از مالیات</span>
-        <strong>{net===null?'—':formatMoney(net,currencyCode)}</strong>
-      </div>
-      {inventoryError&&<small className="invoice-line-error invoice-line-wide">خطا در دریافت موجودی: {inventoryError}</small>}
-      {stock?.shortage&&can('inventory.read')&&warehouseId&&!inventoryLoading&&!inventoryError&&<small className="invoice-line-warning-text invoice-line-wide">موجودی این کالا برای مجموع تعداد ردیف‌های فاکتور کافی نیست؛ پیش‌فاکتور قابل ثبت است، اما برای صدور باید موجودی تأمین شود.</small>}
+    const shortage=Boolean(stock?.shortage&&can('inventory.read')&&warehouseId&&!inventoryLoading&&!inventoryError);
+    return <div className={`invoice-line-compact-meta${shortage?' invoice-line-insights-warning':''}`}>
+      <span className="invoice-line-stock">
+        <small>موجودی</small>
+        <strong>{inventoryLoading?'در حال دریافت':inventoryError?'نامشخص':!warehouseId?'انتخاب انبار':!can('inventory.read')?'—':`${formatNumber(stock?.availableSelected??0,3)} ${unitName}`}</strong>
+      </span>
+      <span className="invoice-line-conversion">
+        <small>تبدیل واحد</small>
+        <strong>{line.unitCode===product.baseUnitCode?'واحد پایه':factor>0?`۱ ${unitName} = ${formatNumber(factor,6)} ${baseUnitName}`:'—'}</strong>
+      </span>
+      <span className="invoice-line-unit-price">
+        <small>قیمت واحد</small>
+        <strong>{price===null?'تعریف نشده':formatMoney(price,currencyCode)}</strong>
+      </span>
+      {shortage&&<span className="invoice-line-warning-text">موجودی کافی نیست</span>}
+      {inventoryError&&<span className="invoice-line-error">خطا در دریافت موجودی</span>}
     </div>;
   }
+
+  const cartSummary=useMemo(()=>{
+    const totals=lines.reduce((sum,line)=>{
+      const price=lineUnitPrice(line);
+      const quantity=Number(line.quantity)||0;
+      const gross=price===null?0:Math.round(quantity*price);
+      const discount=Math.min(gross,Math.max(0,Number(line.discountMinor)||0));
+      return {
+        quantity:sum.quantity+quantity,
+        gross:sum.gross+gross,
+        discount:sum.discount+discount,
+        pricedLines:sum.pricedLines+(line.productId&&price!==null?1:0),
+      };
+    },{quantity:0,gross:0,discount:0,pricedLines:0});
+    return {...totals,net:totals.gross-totals.discount};
+  },[lines,products]);
 
   async function createInvoice(event){
     event.preventDefault();setSaving(true);setError('');
@@ -296,9 +309,19 @@ export default function InvoicesPage() {
           <FormField label="واحد" name={`unit-${index}`} value={line.unitCode} onChange={v=>updateLine(index,'unitCode',v)} options={unitsForLine(line)} required/>
           <FormField label="سطح قیمت" name={`tier-${index}`} value={line.priceTierCode} onChange={v=>updateLine(index,'priceTierCode',v)} options={tierOptionsForLine(line)}/>
           <FormField label="تخفیف (ریال)" name={`discount-${index}`} type="number" min="0" value={line.discountMinor} onChange={v=>updateLine(index,'discountMinor',v)}/>
-          {lines.length>1&&<button type="button" className="icon-button danger-hover remove-line" onClick={()=>setLines(v=>v.filter((_,i)=>i!==index))}>×</button>}
           {renderLineInsights(line)}
+          {lines.length>1&&<button type="button" className="icon-button danger-hover remove-line" onClick={()=>setLines(v=>v.filter((_,i)=>i!==index))}>×</button>}
         </div>)}
+        <section className="form-full invoice-cart-summary">
+          <div className="invoice-cart-summary-heading"><strong>خلاصه سبد</strong><small>مبالغ بر اساس قیمت‌های انتخاب‌شده محاسبه شده‌اند؛ مالیات در محاسبه نهایی سرور اعمال می‌شود.</small></div>
+          <div className="invoice-cart-summary-grid">
+            <div><span>جمع تعدادهای واردشده</span><strong>{formatNumber(cartSummary.quantity,3)}</strong><small>با واحدهای درج‌شده در هر ردیف</small></div>
+            <div><span>تعداد ردیف کالا</span><strong>{formatNumber(lines.filter(line=>line.productId).length,0)}</strong></div>
+            <div><span>مبلغ قبل از تخفیف</span><strong>{formatMoney(cartSummary.gross,'IRR')}</strong></div>
+            <div><span>تخفیف کل</span><strong className="invoice-summary-discount">{formatMoney(cartSummary.discount,'IRR')}</strong></div>
+            <div className="invoice-summary-net"><span>جمع پس از تخفیف</span><strong>{formatMoney(cartSummary.net,'IRR')}</strong><small>قبل از مالیات</small></div>
+          </div>
+        </section>
         <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
         <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>setModal('')}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ساخت فاکتور...':'ساخت پیش‌نویس فاکتور'}</button></div>
       </form>
