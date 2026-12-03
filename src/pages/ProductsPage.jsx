@@ -19,6 +19,15 @@ const tabs = [
 ];
 const blankProduct = { name:'', categoryId:'', brandId:'', baseUnitCode:'kg', secondaryUnitCode:'', secondaryToBaseNumerator:'1', secondaryToBaseDenominator:'1', purchasePriceMinor:'0', retailPriceMinor:'', wholesalePriceMinor:'', contractPriceMinor:'', description:'', imageUrl:'', attributes:{} };
 const attributeTypeLabels = { text:'متن', number:'عدد', select:'انتخابی', boolean:'بله / خیر' };
+const coreReferenceId = (value) => {
+  if (typeof value === 'string') return value.trim();
+  if (!value || typeof value !== 'object') return '';
+  const candidate = value._id ?? value.id ?? value.$oid;
+  if (typeof candidate === 'string') return candidate.trim();
+  return '';
+};
+const isMongoId = (value) => /^[a-f\\d]{24}$/i.test(String(value || ''));
+
 const packageConvertibleDimensions = ['count', 'mass', 'volume', 'length', 'area'];
 const areUnitDimensionsCompatible = (baseDimension, secondaryDimension) =>
   baseDimension === secondaryDimension ||
@@ -47,6 +56,8 @@ export default function ProductsPage() {
   const [coreItems, setCoreItems] = useState([]);
   const [coreSearch, setCoreSearch] = useState('');
   const [coreLoading, setCoreLoading] = useState(false);
+  const [coreProductForCategory, setCoreProductForCategory] = useState(null);
+  const [coreCategoryOverride, setCoreCategoryOverride] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -142,6 +153,19 @@ export default function ProductsPage() {
   async function save(event) {
     event.preventDefault(); setSaving(true); setError('');
     try {
+      if (modal === 'core-category') {
+        const productId = getId(coreProductForCategory);
+        if (!productId) throw new Error('شناسه محصول مرکزی معتبر نیست.');
+        if (!coreCategoryOverride) throw new Error('برای ورود محصول، دسته‌بندی کسب‌وکار را انتخاب کنید.');
+        await api.post(`/catalog/products/import-core/${productId}`, { categoryId:coreCategoryOverride });
+        setModal('');
+        setCoreProductForCategory(null);
+        setCoreCategoryOverride('');
+        setSuccess('محصول از دهات با دسته‌بندی انتخاب‌شده وارد شد.');
+        await load();
+        await loadCore();
+        return;
+      }
       if (modal === 'product') {
         const productAttributes = attributes.filter((definition)=>definition.isActive!==false).map((definition)=>{
           const value=form.attributes?.[definition.code];
@@ -250,6 +274,16 @@ export default function ProductsPage() {
   async function importCoreItem(row) {
     const id=getId(row);
     if(!id)return;
+    if(coreType==='products'){
+      const categoryId=coreReferenceId(row.categoryId)||coreReferenceId(row.category)||coreReferenceId(row.category_id);
+      if(!isMongoId(categoryId)){
+        setCoreProductForCategory(row);
+        setCoreCategoryOverride('');
+        setModal('core-category');
+        setError('');
+        return;
+      }
+    }
     setSaving(true);setError('');
     try{
       if(coreType==='products')await api.post(`/catalog/products/import-core/${id}`,{});
@@ -264,11 +298,11 @@ export default function ProductsPage() {
   const coreColumns=[
     {key:'name',label:coreType==='products'?'نام محصول':coreType==='categories'?'نام دسته‌بندی':'نام برند',render:r=><strong>{r.name||'—'}</strong>},
     {key:'code',label:coreType==='products'?'کد کالا':'شناسه',render:r=>r.sku||r.slug||'—'},
-    ...(coreType==='products'?[{key:'category',label:'دسته‌بندی',render:r=>r.categoryId?.name||r.category?.name||'—'},{key:'brand',label:'برند',render:r=>r.brandId?.name||r.brand?.name||'—'}]:[]),
+    ...(coreType==='products'?[{key:'category',label:'دسته‌بندی',render:r=>r.categoryId?.name||r.category?.name||(isMongoId(coreReferenceId(r.categoryId)||coreReferenceId(r.category))?'شناسه دسته ثبت شده':'فاقد دسته‌بندی')},{key:'brand',label:'برند',render:r=>r.brandId?.name||r.brand?.name||'—'}]:[]),
     {key:'action',label:'عملیات',render:r=>{
       const id=getId(r);
       const imported=coreType==='products'?products.some(item=>String(item.coreProductId)===String(id)):coreType==='categories'?categories.some(item=>String(item.coreId)===String(id)):brands.some(item=>String(item.coreId)===String(id));
-      return imported?<span className="status-pill status-paid">وارد شده</span>:can('catalog.write')?<button className="button button-small button-soft" disabled={saving} onClick={()=>importCoreItem(r)}>واردکردن</button>:'—';
+      return imported?<span className="status-pill status-paid">وارد شده</span>:can('catalog.write')?<button className="button button-small button-soft" disabled={saving} onClick={()=>importCoreItem(r)}>{coreType==='products'&&!isMongoId(coreReferenceId(r.categoryId)||coreReferenceId(r.category))?'تعیین دسته و ورود':'واردکردن'}</button>:'—';
     }},
   ];
 
@@ -286,9 +320,15 @@ export default function ProductsPage() {
       <div className="core-toolbar"><div className="tabs-bar core-tabs">{[{id:'products',label:'محصولات'},{id:'categories',label:'دسته‌بندی‌ها'},{id:'brands',label:'برندها'}].map(item=><button key={item.id} className={coreType===item.id?'tab-active':''} onClick={()=>setCoreType(item.id)}>{item.label}</button>)}</div><span className="muted-text">داده‌های مرجع از هسته دهات</span></div>
       <DataTable columns={coreColumns} rows={coreItems} loading={coreLoading} search={coreSearch} onSearch={setCoreSearch} empty="رکوردی در کاتالوگ مرکزی پیدا نشد."/>
     </>:<DataTable columns={columns[tab]} rows={tab==='products'?filteredProducts:tab==='categories'?categories:tab==='brands'?brands:tab==='attributes'?attributes:units} loading={loading} search={tab==='products'?search:undefined} onSearch={setSearch} empty="هنوز اطلاعاتی در این بخش ثبت نشده است."/>}
-    <Modal open={Boolean(modal)} onClose={()=>setModal('')} title={modal==='product'?(editingProduct?'ویرایش کالا':'تعریف کالای جدید'):modal==='category'?'تعریف دسته‌بندی':modal==='brand'?'تعریف برند':modal==='attribute'?(editingAttribute?'ویرایش ویژگی':'تعریف ویژگی جدید'):'تعریف واحد کالا'} description="اطلاعات را مطابق ساختار کاتالوگ کسب‌وکار وارد کنید." size="large">
+    <Modal open={Boolean(modal)} onClose={()=>{setModal('');setCoreProductForCategory(null);}} title={modal==='core-category'?'تعیین دسته‌بندی برای ورود محصول':modal==='product'?(editingProduct?'ویرایش کالا':'تعریف کالای جدید'):modal==='category'?'تعریف دسته‌بندی':modal==='brand'?'تعریف برند':modal==='attribute'?(editingAttribute?'ویرایش ویژگی':'تعریف ویژگی جدید'):'تعریف واحد کالا'} description={modal==='core-category'?'محصول مرکزی دسته‌بندی معتبر ندارد؛ دسته‌بندی متناظر در کسب‌وکار را انتخاب کنید.':'اطلاعات را مطابق ساختار کاتالوگ کسب‌وکار وارد کنید.'} size="large">
       <form className="form-layout" onSubmit={save}>
-        {modal==='product'?<>
+        {modal==='core-category'?<>
+          <div className="form-full muted-text">
+            محصول «{coreProductForCategory?.name||'بدون نام'}» در کاتالوگ دهات دسته‌بندی قابل استفاده‌ای ندارد.
+            دسته‌بندی کسب‌وکار را انتخاب کنید تا محصول در این حسابداری ثبت شود؛ این انتخاب دسته‌بندی مرکزی دهات را تغییر نمی‌دهد.
+          </div>
+          <FormField label="دسته‌بندی کسب‌وکار" name="coreCategoryOverride" value={coreCategoryOverride} onChange={setCoreCategoryOverride} options={categoryOptions} required/>
+        </>:modal==='product'?<>
           <FormField label="نام کالا" name="name" value={form.name} onChange={(v)=>update('name',v)} required/>
           <div className="form-full product-code-field"><label className="form-field" htmlFor="productSku"><span>شناسه محصول (خودکار و غیرقابل تغییر)</span><input id="productSku" value={editingProduct?.sku||'پس از ثبت محصول تولید می‌شود'} disabled readOnly/><small>کد دو رقمی دسته‌بندی + شمارنده چهار رقمی؛ نمونه: 050001</small></label></div>
           <FormField label="دسته‌بندی" name="categoryId" value={form.categoryId} onChange={(v)=>update('categoryId',v)} options={categoryOptions} required/>
