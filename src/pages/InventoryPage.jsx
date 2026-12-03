@@ -40,6 +40,9 @@ export default function InventoryPage(){
     finally{setLoading(false);}
   },[can]);
   useEffect(()=>{load();},[load]);
+  useEffect(()=>{
+    api.post('/inventory/marketplace-sync/ensure',{}).catch(()=>undefined);
+  },[]);
 
   const productMap=useMemo(()=>new Map(products.map(p=>[getId(p),p])),[products]);
   const warehouseMap=useMemo(()=>new Map(warehouses.map(w=>[getId(w),w])),[warehouses]);
