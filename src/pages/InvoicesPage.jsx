@@ -172,19 +172,15 @@ export default function InvoicesPage() {
     return `۱ ${unitName} = ${formatNumber(factor,6)} ${baseUnitName}`;
   }
 
-  function renderLineInsights(line){
+  function renderUnitPrice(line){
     if(!line.productId)return null;
     const product=products.find(p=>getId(p)===line.productId);
     if(!product)return null;
     const price=lineUnitPrice(line);
     const currencyCode=product.currencyCode||'IRR';
-    return <div className="invoice-line-compact-meta">
-      <span className="invoice-line-unit-price">
-        <small>قیمت واحد</small>
-        <strong>{price===null?'تعریف نشده':formatMoney(price,currencyCode)}</strong>
-      </span>
-      {inventoryError&&<span className="invoice-line-error">خطا در دریافت موجودی</span>}
-    </div>;
+    return <span className={`invoice-unit-price-tag${price===null?' invoice-unit-price-missing':''}`}>
+      {price===null?'قیمت تعریف نشده':formatMoney(price,currencyCode)}
+    </span>;
   }
 
   const cartSummary=useMemo(()=>{
@@ -326,9 +322,8 @@ export default function InvoicesPage() {
           <FormField label="کالا" name={`product-${index}`} value={line.productId} onChange={v=>updateLine(index,'productId',v)} options={productOptions} required/>
           <FormField label="تعداد" name={`quantity-${index}`} type="number" min="1" max="1000000000" step="1" value={line.quantity} onChange={v=>updateIntegerLine(index,'quantity',v)} required labelAccessory={renderQuantityStock(line)}/>
           <FormField label="واحد" name={`unit-${index}`} value={line.unitCode} onChange={v=>updateLine(index,'unitCode',v)} options={unitsForLine(line)} required labelAccessory={renderUnitConversion(line)}/>
-          <FormField label="سطح قیمت" name={`tier-${index}`} value={line.priceTierCode} onChange={v=>updateLine(index,'priceTierCode',v)} options={tierOptionsForLine(line)}/>
+          <FormField label="سطح قیمت" name={`tier-${index}`} value={line.priceTierCode} onChange={v=>updateLine(index,'priceTierCode',v)} options={tierOptionsForLine(line)} labelAccessory={renderUnitPrice(line)}/>
           <FormField label="تخفیف (ریال)" name={`discount-${index}`} type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" value={line.discountMinor} onChange={v=>updateIntegerLine(index,'discountMinor',v)}/>
-          {renderLineInsights(line)}
           {lines.length>1&&<button type="button" className="icon-button danger-hover remove-line" onClick={()=>setLines(v=>v.filter((_,i)=>i!==index))}>×</button>}
         </div>)}
         <section className="form-full invoice-cart-summary">
