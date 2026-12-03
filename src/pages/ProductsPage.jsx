@@ -17,6 +17,11 @@ const tabs = [
   { id: 'core', label: 'کاتالوگ دهات' },
 ];
 const blankProduct = { name:'', sku:'', categoryId:'', brandId:'', baseUnitCode:'piece', secondaryUnitCode:'', secondaryToBaseNumerator:'1', secondaryToBaseDenominator:'1', purchasePriceMinor:'0', retailPriceMinor:'', wholesalePriceMinor:'', contractPriceMinor:'', description:'', imageUrl:'' };
+const packageConvertibleDimensions = ['count', 'mass', 'volume', 'length', 'area'];
+const areUnitDimensionsCompatible = (baseDimension, secondaryDimension) =>
+  baseDimension === secondaryDimension ||
+  (baseDimension === 'package' && packageConvertibleDimensions.includes(secondaryDimension)) ||
+  (secondaryDimension === 'package' && packageConvertibleDimensions.includes(baseDimension));
 
 export default function ProductsPage() {
   const { can } = useAuth();
@@ -66,11 +71,30 @@ export default function ProductsPage() {
   }, [tab, coreType, coreSearch]);
   useEffect(() => { loadCore(); }, [loadCore]);
 
-  const unitOptions = useMemo(() => units.map((u) => ({ value:u.code, label:`${u.name} (${u.code})` })), [units]);
+  const unitOptions = useMemo(() => units.map((u) => ({ value:u.code, label:u.name + ' (' + u.code + ')' })), [units]);
+  const secondaryUnitOptions = useMemo(() => {
+    const baseDimension = units.find((unit) => unit.code === form.baseUnitCode)?.dimension;
+    return units
+      .filter((unit) => unit.code !== form.baseUnitCode && areUnitDimensionsCompatible(baseDimension, unit.dimension))
+      .map((unit) => ({ value:unit.code, label:unit.name + ' (' + unit.code + ')' }));
+  }, [units, form.baseUnitCode]);
   const categoryOptions = useMemo(() => categories.filter((c) => c.isActive !== false).map((c) => ({ value:getId(c), label:`${'— '.repeat(Math.max(0,Number(c.level || 1)-1))}${c.name}` })), [categories]);
   const brandOptions = useMemo(() => brands.filter((b) => b.isActive !== false).map((b) => ({ value:getId(b), label:b.name })), [brands]);
 
   function update(name, value) { setForm((current) => ({ ...current, [name]: value })); }
+  function updateBaseUnit(value) {
+    const nextBaseDimension = units.find((unit) => unit.code === value)?.dimension;
+    setForm((current) => {
+      const selectedSecondary = units.find((unit) => unit.code === current.secondaryUnitCode);
+      return {
+        ...current,
+        baseUnitCode: value,
+        secondaryUnitCode: selectedSecondary && areUnitDimensionsCompatible(nextBaseDimension, selectedSecondary.dimension)
+          ? current.secondaryUnitCode
+          : '',
+      };
+    });
+  }
   function openProduct(row) {
     setEditingProduct(row || null);
     if (!row) setForm(blankProduct);
@@ -216,8 +240,8 @@ export default function ProductsPage() {
           <FormField label="کد کالا (SKU)" name="sku" value={form.sku} onChange={(v)=>update('sku',v)} required/>
           <FormField label="دسته‌بندی" name="categoryId" value={form.categoryId} onChange={(v)=>update('categoryId',v)} options={categoryOptions} required/>
           <FormField label="برند" name="brandId" value={form.brandId} onChange={(v)=>update('brandId',v)} options={brandOptions}/>
-          <FormField label="واحد اصلی" name="baseUnitCode" value={form.baseUnitCode} onChange={(v)=>update('baseUnitCode',v)} options={unitOptions} required/>
-          <FormField label="واحد دوم" name="secondaryUnitCode" value={form.secondaryUnitCode} onChange={(v)=>update('secondaryUnitCode',v)} options={unitOptions}/>
+          <FormField label="واحد اصلی" name="baseUnitCode" value={form.baseUnitCode} onChange={updateBaseUnit} options={unitOptions} required/>
+          <FormField label="واحد دوم" name="secondaryUnitCode" value={form.secondaryUnitCode} onChange={(v)=>update('secondaryUnitCode',v)} options={secondaryUnitOptions}/>
           {form.secondaryUnitCode && <><FormField label="صورت نسبت تبدیل" name="secondaryToBaseNumerator" type="number" min="1" value={form.secondaryToBaseNumerator} onChange={(v)=>update('secondaryToBaseNumerator',v)}/><FormField label="مخرج نسبت تبدیل" name="secondaryToBaseDenominator" type="number" min="1" value={form.secondaryToBaseDenominator} onChange={(v)=>update('secondaryToBaseDenominator',v)}/></>}
           <FormField label="قیمت خرید (ریال)" name="purchasePriceMinor" type="number" min="0" value={form.purchasePriceMinor} onChange={(v)=>update('purchasePriceMinor',v)}/>
           <FormField label="قیمت خرده‌فروشی (ریال)" name="retailPriceMinor" type="number" min="0" value={form.retailPriceMinor} onChange={(v)=>update('retailPriceMinor',v)}/>
@@ -237,7 +261,7 @@ export default function ProductsPage() {
         </>:<>
           <FormField label="کد واحد" name="code" value={form.code} onChange={(v)=>update('code',v)} required/>
           <FormField label="نام واحد" name="name" value={form.name} onChange={(v)=>update('name',v)} required/>
-          <FormField label="بُعد اندازه‌گیری" name="dimension" value={form.dimension} onChange={(v)=>update('dimension',v)} options={[{value:'count',label:'تعداد'},{value:'mass',label:'جرم'},{value:'volume',label:'حجم'},{value:'length',label:'طول'},{value:'area',label:'مساحت'},{value:'time',label:'زمان'},{value:'other',label:'سایر'}]} required/>
+          <FormField label="بُعد اندازه‌گیری" name="dimension" value={form.dimension} onChange={(v)=>update('dimension',v)} options={[{value:'count',label:'تعداد'},{value:'mass',label:'جرم'},{value:'volume',label:'حجم'},{value:'length',label:'طول'},{value:'area',label:'مساحت'},{value:'time',label:'زمان'},{value:'package',label:'بسته‌بندی'},{value:'other',label:'سایر'}]} required/>
           <FormField label="نماد" name="symbol" value={form.symbol} onChange={(v)=>update('symbol',v)}/>
         </>}
         <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
