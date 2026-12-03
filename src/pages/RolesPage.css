@@ -1,0 +1,27 @@
+.roles-security-note{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid var(--border,#e5e7eb);border-radius:14px;background:var(--surface,#fff);margin:18px 0 22px;color:var(--text,#1f2937)}
+.roles-security-note>svg{flex:0 0 auto;color:var(--primary,#27835f)}
+.roles-security-note div{display:grid;gap:4px}
+.roles-security-note span{font-size:13px;color:var(--muted,#6b7280);line-height:1.8}
+.roles-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.role-card{background:var(--surface,#fff);border:1px solid var(--border,#e5e7eb);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;min-height:190px}
+.role-card-disabled{opacity:.7}
+.role-card header{display:flex;align-items:center;gap:10px}
+.role-card-icon{width:38px;height:38px;border-radius:11px;background:var(--surface-soft,#f1f5f3);display:grid;place-items:center;color:var(--primary,#27835f)}
+.role-card-title{display:grid;gap:3px;flex:1;min-width:0}
+.role-card-title strong{font-size:14px}
+.role-card-title small,.role-card p,.role-permission-count{font-size:12px;color:var(--muted,#6b7280)}
+.role-card p{line-height:1.8;margin:0;min-height:40px}
+.role-status{font-size:11px;padding:4px 8px;border-radius:20px;background:#f3f4f6;color:#6b7280}
+.role-status.active{background:#e8f5ee;color:#26734d}
+.role-permission-count{font-weight:700}
+.role-card footer{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid var(--border,#e5e7eb)}
+.roles-permissions{display:grid;gap:12px}
+.roles-permissions-heading{display:flex;align-items:center;justify-content:space-between}
+.roles-permissions-heading span{font-size:12px;color:var(--muted,#6b7280)}
+.permission-group{border:1px solid var(--border,#e5e7eb);border-radius:12px;padding:12px}
+.permission-group-title{display:flex;align-items:center;gap:9px;cursor:pointer}
+.permission-group-title small{margin-inline-start:auto;color:var(--muted,#6b7280)}
+.permission-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px 14px;padding:12px 28px 2px}
+.permission-options label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.permission-options input,.permission-group-title input{accent-color:var(--primary,#27835f)}
+@media(max-width:640px){.permission-options{grid-template-columns:1fr;padding-inline:8px}}
