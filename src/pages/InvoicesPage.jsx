@@ -9,8 +9,8 @@ import FormField from '../components/FormField';
 import { ErrorBanner, SuccessBanner } from '../components/Feedback';
 import { useAuth } from '../context/AuthContext';
 
-const newLine = () => ({ productId:'', quantity:'1', unitCode:'', priceTierCode:'', discountMinor:'0' });
-const newPurchaseLine = () => ({ productId:'', quantity:'1', unitCode:'', unitCostMinor:'' });
+const newLine = () => ({ productId:'', quantity:'1', unitCode:'kg', priceTierCode:'', discountMinor:'0' });
+const newPurchaseLine = () => ({ productId:'', quantity:'1', unitCode:'kg', unitCostMinor:'' });
 const priceTierLabels = { retail:'خرده‌فروشی', wholesale:'عمده‌فروشی', contract:'قراردادی' };
 
 function parseTaxRateBps(value){
@@ -103,7 +103,11 @@ export default function InvoicesPage() {
   const customerOptions=useMemo(()=>customers.filter(c=>c.isActive!==false).map(c=>({value:getId(c),label:c.displayName})),[customers]);
   const warehouseOptions=useMemo(()=>warehouses.filter(w=>w.isActive!==false).map(w=>({value:getId(w),label:w.name})),[warehouses]);
   const productOptions=useMemo(()=>products.map(p=>({value:getId(p),label:`${p.name} · ${p.sku}`})),[products]);
-  const unitOptions=useMemo(()=>units.map(u=>({value:u.code,label:u.name})),[units]);
+  const unitOptions=useMemo(()=>{
+    const options=units.map(u=>({value:u.code,label:u.name}));
+    if(!options.some(unit=>unit.value==='kg'))options.unshift({value:'kg',label:'کیلوگرم'});
+    return options;
+  },[units]);
 
   function updateTaxPercent(value){
     setTaxPercent(value);
@@ -126,15 +130,17 @@ export default function InvoicesPage() {
       const next={...line,[key]:value};
       if(key==='productId'){
         const product=products.find(item=>getId(item)===value);
-        next.unitCode=product?.baseUnitCode||'';
+        next.unitCode=product?.baseUnitCode||'kg';
       }
       return next;
     }));
   }
   function purchaseUnitsForLine(line){
     const product=products.find(item=>getId(item)===line.productId);
-    const codes=[product?.baseUnitCode,product?.secondaryUnitCode].filter(Boolean);
-    return units.filter(unit=>codes.includes(unit.code)).map(unit=>({value:unit.code,label:unit.name}));
+    const codes=[product?.baseUnitCode||'kg',product?.secondaryUnitCode].filter(Boolean);
+    const options=units.filter(unit=>codes.includes(unit.code)).map(unit=>({value:unit.code,label:unit.name}));
+    if(codes.includes('kg')&&!options.some(unit=>unit.value==='kg'))options.unshift({value:'kg',label:'کیلوگرم'});
+    return options;
   }
   function updateLine(index,key,value){
     setLines(current=>current.map((line,i)=>{
@@ -160,7 +166,9 @@ export default function InvoicesPage() {
   function unitsForLine(line){
     const product=products.find(p=>getId(p)===line.productId);
     const codes=[product?.baseUnitCode,product?.secondaryUnitCode].filter(Boolean);
-    return units.filter(unit=>codes.includes(unit.code)).map(unit=>({value:unit.code,label:unit.name}));
+    const options=units.filter(unit=>codes.includes(unit.code)).map(unit=>({value:unit.code,label:unit.name}));
+    if(codes.includes('kg')&&!options.some(unit=>unit.value==='kg'))options.unshift({value:'kg',label:'کیلوگرم'});
+    return options;
   }
 
 
