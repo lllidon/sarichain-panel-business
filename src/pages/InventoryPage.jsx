@@ -11,7 +11,7 @@ import { useAuth } from '../context/AuthContext';
 import WarehouseLocationPicker from '../components/WarehouseLocationPicker';
 
 const tabs=[{id:'stock',label:'مانده موجودی'},{id:'movements',label:'گردش کالا'},{id:'warehouses',label:'انبارها'}];
-const blankOperation={productId:'',warehouseId:'',toWarehouseId:'',quantity:'1',unitCode:'piece',unitCostMinor:'0',quantityDelta:'1',reason:''};
+const blankOperation={productId:'',warehouseId:'',toWarehouseId:'',quantity:'1',unitCode:'kg',unitCostMinor:'0',quantityDelta:'1',reason:''};
 const adjustmentReasonOptions=['موجودی اول دوره','افزودن دستی','شمارش دوره‌ای','اصلاح کسری','اصلاح اضافی','ضایعات / خرابی','برگشت کالا','سایر'];
 
 export default function InventoryPage(){
@@ -50,8 +50,13 @@ export default function InventoryPage(){
   const productOptions=products.map(p=>({value:getId(p),label:`${p.name} · ${p.sku}`}));
   const warehouseOptions=warehouses.filter(w=>w.isActive!==false).map(w=>({value:getId(w),label:w.name}));
   const unitOptions=units.map(u=>({value:u.code,label:u.name}));
+  if(!unitOptions.some(unit=>unit.value==='kg'))unitOptions.unshift({value:'kg',label:'کیلوگرم'});
   function change(key,value){setForm(current=>({...current,[key]:value}));}
-  function openOperation(type){setForm({...blankOperation,warehouseId:warehouseOptions[0]?.value||'',unitCode:units[0]?.code||'piece'});setSelectedAdjustmentReasons([]);setModal(type);setError('');}
+  function changeProduct(value){
+    const product=productMap.get(value);
+    setForm(current=>({...current,productId:value,unitCode:product?.baseUnitCode||'kg'}));
+  }
+  function openOperation(type){setForm({...blankOperation,warehouseId:warehouseOptions[0]?.value||'',unitCode:'kg'});setSelectedAdjustmentReasons([]);setModal(type);setError('');}
   function addAdjustmentReason(reason){
     setSelectedAdjustmentReasons(current=>current.includes(reason)?current:[...current,reason]);
     setForm(current=>{
@@ -204,7 +209,7 @@ export default function InventoryPage(){
     {tab==='warehouses'&&<DataTable columns={warehouseColumns} rows={warehouses} loading={loading} empty="انباری تعریف نشده است."/>}
     <Modal open={['receipt','adjustment','transfer'].includes(modal)} onClose={()=>setModal('')} title={modal==='receipt'?'ثبت رسید انبار':modal==='adjustment'?'اصلاح موجودی':'انتقال بین انبارها'} description="هر عملیات با کلید یکتا ثبت می‌شود تا از ثبت تکراری جلوگیری شود." size="large">
       <form className="form-layout" onSubmit={saveOperation}>
-        <FormField label="کالا" name="productId" value={form.productId} onChange={v=>change('productId',v)} options={productOptions} required/>
+        <FormField label="کالا" name="productId" value={form.productId} onChange={changeProduct} options={productOptions} required/>
         <FormField label={modal==='transfer'?'انبار مبدأ':'انبار'} name="warehouseId" value={form.warehouseId} onChange={v=>change('warehouseId',v)} options={warehouseOptions} required/>
         {modal==='transfer'&&<FormField label="انبار مقصد" name="toWarehouseId" value={form.toWarehouseId} onChange={v=>change('toWarehouseId',v)} options={warehouseOptions.filter(w=>w.value!==form.warehouseId)} required/>}
         <FormField label={modal==='adjustment'?'تغییر مقدار (+ یا -)':'مقدار'} name={modal==='adjustment'?'quantityDelta':'quantity'} type="number" step="0.000001" value={modal==='adjustment'?form.quantityDelta:form.quantity} onChange={v=>change(modal==='adjustment'?'quantityDelta':'quantity',v)} required/>
