@@ -348,15 +348,17 @@ export default function InvoicesPage() {
       const purchaseId=getId(created);
       if(!purchaseId)throw new Error('فاکتور خرید از سرور دریافت نشد.');
       setModal('');
+      let receiveErrorMessage='';
       try{
         await api.post('/procurement/purchase-invoices/'+purchaseId+'/receive',{});
         setSuccess('فاکتور خرید '+created.number+' ثبت شد و کالاها به انبار اضافه شدند.');
         setError('');
       }catch(receiveError){
         setSuccess('فاکتور خرید '+created.number+' ذخیره شد؛ ورود به انبار کامل نشده است. از فهرست فاکتورهای خرید، ورود به انبار را دوباره اجرا کنید.');
-        setError(receiveError.message||'ورود کالا به انبار ناموفق بود.');
+        receiveErrorMessage=receiveError.message||'ورود کالا به انبار ناموفق بود.';
       }
       await load();
+      if(receiveErrorMessage)setError(receiveErrorMessage);
     }catch(err){setError(err.message);}
     finally{setSaving(false);}
   }
@@ -369,7 +371,7 @@ export default function InvoicesPage() {
       await api.post('/procurement/purchase-invoices/'+purchaseId+'/receive',{});
       setSuccess('اقلام فاکتور خرید '+row.number+' با موفقیت وارد انبار شدند.');
       await load();
-    }catch(err){setError(err.message);}
+    }catch(err){await load();setError(err.message);}
     finally{setProcessingInvoiceId('');}
   }
 
