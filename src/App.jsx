@@ -12,11 +12,12 @@ import UsersPage from './pages/UsersPage';
 import SettingsPage from './pages/SettingsPage';
 import NotFoundPage from './pages/NotFoundPage';
 
-function Protected({ children, permission }) {
+function Protected({ children, permission, anyPermission }) {
   const { user, loading, can } = useAuth();
   if (loading) return <div className="screen-loader"><span className="spinner" />در حال بررسی نشست...</div>;
   if (!user) return <Navigate to="/login" replace />;
   if (permission && !can(permission)) return <Navigate to="/" replace />;
+  if (anyPermission?.length && !anyPermission.some(key => can(key))) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -29,7 +30,7 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="customers" element={<Protected permission="customers.read"><CustomersPage /></Protected>} />
         <Route path="products" element={<Protected permission="catalog.read"><ProductsPage /></Protected>} />
-        <Route path="invoices" element={<Protected permission="invoices.read"><InvoicesPage /></Protected>} />
+        <Route path="invoices" element={<Protected anyPermission={["invoices.read", "procurement.manage"]}><InvoicesPage /></Protected>} />
         <Route path="inventory" element={<Protected permission="inventory.read"><InventoryPage /></Protected>} />
         <Route path="accounting" element={<Protected permission="accounting.read"><AccountingPage /></Protected>} />
         <Route path="users" element={<Protected permission="users.manage"><UsersPage /></Protected>} />

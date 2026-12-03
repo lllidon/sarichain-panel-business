@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext';
 
 const tabs=[{id:'stock',label:'مانده موجودی'},{id:'movements',label:'گردش کالا'},{id:'warehouses',label:'انبارها'}];
 const blankOperation={productId:'',warehouseId:'',toWarehouseId:'',quantity:'1',unitCode:'piece',unitCostMinor:'0',quantityDelta:'1',reason:''};
+const adjustmentReasonOptions=['موجودی اول دوره','افزودن دستی','شمارش دوره‌ای','اصلاح کسری','اصلاح اضافی','ضایعات / خرابی','برگشت کالا','سایر'];
 
 export default function InventoryPage(){
   const { can } = useAuth();
@@ -23,6 +24,7 @@ export default function InventoryPage(){
   const [loading,setLoading]=useState(true);
   const [modal,setModal]=useState('');
   const [form,setForm]=useState(blankOperation);
+  const [selectedAdjustmentReasons,setSelectedAdjustmentReasons]=useState([]);
   const [warehouseForm,setWarehouseForm]=useState({code:'',name:'',address:'',description:''});
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
@@ -50,7 +52,15 @@ export default function InventoryPage(){
   const warehouseOptions=warehouses.filter(w=>w.isActive!==false).map(w=>({value:getId(w),label:w.name}));
   const unitOptions=units.map(u=>({value:u.code,label:u.name}));
   function change(key,value){setForm(current=>({...current,[key]:value}));}
-  function openOperation(type){setForm({...blankOperation,warehouseId:warehouseOptions[0]?.value||'',unitCode:units[0]?.code||'piece'});setModal(type);setError('');}
+  function openOperation(type){setForm({...blankOperation,warehouseId:warehouseOptions[0]?.value||'',unitCode:units[0]?.code||'piece'});setSelectedAdjustmentReasons([]);setModal(type);setError('');}
+  function addAdjustmentReason(reason){
+    setSelectedAdjustmentReasons(current=>current.includes(reason)?current:[...current,reason]);
+    setForm(current=>{
+      const existing=current.reason.split('،').map(value=>value.trim()).filter(Boolean);
+      if(existing.includes(reason))return current;
+      return {...current,reason:[...existing,reason].join('، ')};
+    });
+  }
 
   async function saveOperation(event){
     event.preventDefault();setSaving(true);setError('');
@@ -124,7 +134,15 @@ export default function InventoryPage(){
         <FormField label={modal==='adjustment'?'تغییر مقدار (+ یا -)':'مقدار'} name={modal==='adjustment'?'quantityDelta':'quantity'} type="number" step="0.000001" value={modal==='adjustment'?form.quantityDelta:form.quantity} onChange={v=>change(modal==='adjustment'?'quantityDelta':'quantity',v)} required/>
         <FormField label="واحد" name="unitCode" value={form.unitCode} onChange={v=>change('unitCode',v)} options={unitOptions} required/>
         {modal==='receipt'&&<FormField label="بهای خرید هر واحد (ریال)" name="unitCostMinor" type="number" min="0" value={form.unitCostMinor} onChange={v=>change('unitCostMinor',v)}/>}
-        <div className="form-full"><FormField label="دلیل / توضیحات" name="reason" value={form.reason} onChange={v=>change('reason',v)} type="textarea" required={modal==='adjustment'}/></div>
+        <div className="form-full">
+          {modal==='adjustment'&&<div className="adjustment-reason-picker">
+            <span className="adjustment-reason-label">دلیل‌های آماده · برای افزودن به توضیحات انتخاب کنید</span>
+            <div className="adjustment-reason-tags">
+              {adjustmentReasonOptions.map(reason=><button key={reason} type="button" className={`adjustment-reason-tag${selectedAdjustmentReasons.includes(reason)?' selected':''}`} aria-pressed={selectedAdjustmentReasons.includes(reason)} onClick={()=>addAdjustmentReason(reason)}>{selectedAdjustmentReasons.includes(reason)?'✓ ':''}{reason}</button>)}
+            </div>
+          </div>}
+          <FormField label="دلیل / توضیحات" name="reason" value={form.reason} onChange={v=>change('reason',v)} type="textarea" required={modal==='adjustment'}/>
+        </div>
         <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
         <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>setModal('')}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت عملیات'}</button></div>
       </form>
