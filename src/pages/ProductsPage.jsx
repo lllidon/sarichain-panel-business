@@ -26,7 +26,7 @@ const coreReferenceId = (value) => {
   if (typeof candidate === 'string') return candidate.trim();
   return '';
 };
-const isMongoId = (value) => /^[a-f\\d]{24}$/i.test(String(value || ''));
+const isMongoId = (value) => /^[a-f\d]{24}$/i.test(String(value || ''));
 
 const packageConvertibleDimensions = ['count', 'mass', 'volume', 'length', 'area'];
 const areUnitDimensionsCompatible = (baseDimension, secondaryDimension) =>
