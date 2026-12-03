@@ -246,7 +246,7 @@ export default function ProductsPage() {
       if(coreType==='products')await api.post(`/catalog/products/import-core/${id}`,{});
       if(coreType==='categories')await api.post(`/catalog/categories/import-core/${id}`,{});
       if(coreType==='brands')await api.post(`/catalog/brands/import-core/${id}`,{});
-      setSuccess(coreType==='products'?'محصول از کاتالوگ دهات وارد شد؛ قیمت‌های کسب‌وکار را در بخش کالاها تعیین کنید.':'رکورد از کاتالوگ دهات وارد شد.');
+      setSuccess(coreType==='products'?'محصول همراه با دسته‌بندی و در صورت وجود، برند مرتبط وارد شد؛ قیمت‌های کسب‌وکار را در بخش کالاها تعیین کنید.':'رکورد از کاتالوگ دهات وارد شد.');
       await load();await loadCore();
     }catch(err){setError(err.message);}
     finally{setSaving(false);}
