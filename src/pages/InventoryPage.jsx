@@ -7,11 +7,13 @@ import DataTable from '../components/DataTable';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import { ErrorBanner, SuccessBanner } from '../components/Feedback';
+import { useAuth } from '../context/AuthContext';
 
 const tabs=[{id:'stock',label:'مانده موجودی'},{id:'movements',label:'گردش کالا'},{id:'warehouses',label:'انبارها'}];
 const blankOperation={productId:'',warehouseId:'',toWarehouseId:'',quantity:'1',unitCode:'piece',unitCostMinor:'0',quantityDelta:'1',reason:''};
 
 export default function InventoryPage(){
+  const { can } = useAuth();
   const [tab,setTab]=useState('stock');
   const [warehouses,setWarehouses]=useState([]);
   const [balances,setBalances]=useState([]);
@@ -30,13 +32,13 @@ export default function InventoryPage(){
     setLoading(true);
     try{
       const [w,b,m,p,u]=await Promise.all([
-        api.get('/warehouses'),api.get('/inventory/balances'),api.get('/inventory/movements?limit=100'),
-        api.get('/catalog/products?limit=100'),api.get('/units'),
+        can('warehouses.read') ? api.get('/warehouses') : Promise.resolve([]),api.get('/inventory/balances'),api.get('/inventory/movements?limit=100'),
+        can('catalog.read') ? api.get('/catalog/products?limit=100') : Promise.resolve({items:[]}),can('catalog.read') ? api.get('/units') : Promise.resolve([]),
       ]);
       setWarehouses(w||[]);setBalances(b||[]);setMovements(m.items||[]);setProducts(p.items||[]);setUnits(u||[]);setError('');
     }catch(err){setError(err.message);}
     finally{setLoading(false);}
-  },[]);
+  },[can]);
   useEffect(()=>{load();},[load]);
 
   const productMap=useMemo(()=>new Map(products.map(p=>[getId(p),p])),[products]);
@@ -94,16 +96,16 @@ export default function InventoryPage(){
     {key:'actions',label:'عملیات',render:r=>r.isDefault?<span className="muted-text">غیرقابل حذف</span>:<button className="button button-small button-ghost danger-text" onClick={()=>archiveWarehouse(r)}>غیرفعال‌سازی</button>},
   ];
 
-  const headerAction=<div className="action-group">
+  const headerAction=can('inventory.write')?<div className="action-group">
     <button className="button button-soft" onClick={()=>openOperation('receipt')}><Plus size={16}/> رسید کالا</button>
     <button className="button button-ghost" onClick={()=>openOperation('adjustment')}>اصلاح موجودی</button>
     <button className="button button-ghost" onClick={()=>openOperation('transfer')}><ArrowLeftRight size={16}/> انتقال</button>
-  </div>;
+  </div>:null;
 
   return <>
-    <PageHeader eyebrow="مدیریت عملیات" title="انبار و موجودی" description="موجودی هر کالا در انبارها و سوابق تغییر موجودی را کنترل کنید." actions={tab==='warehouses'?<button className="button button-primary" onClick={()=>{setWarehouseForm({code:'',name:'',address:'',description:''});setModal('warehouse');}}><Plus size={17}/> انبار جدید</button>:headerAction}/>
+    <PageHeader eyebrow="مدیریت عملیات" title="انبار و موجودی" description="موجودی هر کالا در انبارها و سوابق تغییر موجودی را کنترل کنید." actions={tab==='warehouses'?(can('warehouses.manage')?<button className="button button-primary" onClick={()=>{setWarehouseForm({code:'',name:'',address:'',description:''});setModal('warehouse');}}><Plus size={17}/> انبار جدید</button>:null):headerAction}/>
     <SuccessBanner>{success}</SuccessBanner><ErrorBanner>{error}</ErrorBanner>
-    <div className="tabs-bar">{tabs.map(t=><button key={t.id} className={tab===t.id?'tab-active':''} onClick={()=>setTab(t.id)}>{t.label}<span>{t.id==='stock'?balances.length:t.id==='movements'?movements.length:warehouses.length}</span></button>)}</div>
+    <div className="tabs-bar">{tabs.filter(t=>t.id!=='warehouses'||can('warehouses.read')).map(t=><button key={t.id} className={tab===t.id?'tab-active':''} onClick={()=>setTab(t.id)}>{t.label}<span>{t.id==='stock'?balances.length:t.id==='movements'?movements.length:warehouses.length}</span></button>)}</div>
     {tab==='stock'&&<DataTable columns={stockColumns} rows={balances} loading={loading} empty="هنوز مانده موجودی ثبت نشده است."/>}
     {tab==='movements'&&<DataTable columns={movementColumns} rows={movements} loading={loading} empty="گردش انباری ثبت نشده است."/>}
     {tab==='warehouses'&&<DataTable columns={warehouseColumns} rows={warehouses} loading={loading} empty="انباری تعریف نشده است."/>}

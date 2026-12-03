@@ -7,6 +7,7 @@ import DataTable from '../components/DataTable';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import { ErrorBanner, SuccessBanner } from '../components/Feedback';
+import { useAuth } from '../context/AuthContext';
 
 const tabs = [
   { id: 'products', label: 'کالاها' },
@@ -17,6 +18,7 @@ const tabs = [
 const blankProduct = { name:'', sku:'', categoryId:'', brandId:'', baseUnitCode:'piece', secondaryUnitCode:'', secondaryToBaseNumerator:'1', secondaryToBaseDenominator:'1', purchasePriceMinor:'0', retailPriceMinor:'0', description:'', imageUrl:'' };
 
 export default function ProductsPage() {
+  const { can } = useAuth();
   const [tab, setTab] = useState('products');
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -105,32 +107,32 @@ export default function ProductsPage() {
       {key:'brand',label:'برند',render:(r)=>r.brandId?.name || '—'},
       {key:'unit',label:'واحد اصلی',render:(r)=>r.baseUnitCode || '—'},
       {key:'price',label:'قیمت خرده‌فروشی',render:(r)=>formatMoney(r.prices?.find((p)=>p.tierCode==='retail')?.amountMinor,r.currencyCode)},
-      {key:'actions',label:'عملیات',render:(r)=><button className="icon-button danger-hover" onClick={()=>archive('product',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>},
+      {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<button className="icon-button danger-hover" onClick={()=>archive('product',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>:'—'},
     ],
     categories: [
       {key:'name',label:'دسته‌بندی',render:(r)=><strong>{'— '.repeat(Math.max(0,Number(r.level||1)-1))}{r.name}</strong>},
       {key:'slug',label:'شناسه متنی'},
       {key:'source',label:'منبع',render:(r)=><span className="source-pill">{r.source==='core'?'دهات':'محلی'}</span>},
-      {key:'actions',label:'عملیات',render:(r)=><button className="icon-button danger-hover" onClick={()=>archive('category',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>},
+      {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<button className="icon-button danger-hover" onClick={()=>archive('category',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>:'—'},
     ],
     brands: [
       {key:'name',label:'نام برند',render:(r)=><strong>{r.name}</strong>},
       {key:'slug',label:'شناسه متنی'},
       {key:'source',label:'منبع',render:(r)=><span className="source-pill">{r.source==='core'?'دهات':'محلی'}</span>},
-      {key:'actions',label:'عملیات',render:(r)=><button className="icon-button danger-hover" onClick={()=>archive('brand',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>},
+      {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<button className="icon-button danger-hover" onClick={()=>archive('brand',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>:'—'},
     ],
     units: [
       {key:'name',label:'واحد',render:(r)=><strong>{r.name}</strong>},
       {key:'code',label:'کد واحد'},
       {key:'dimension',label:'نوع اندازه‌گیری'},
       {key:'symbol',label:'نماد'},
-      {key:'actions',label:'عملیات',render:(r)=>r.isSystem?<span className="muted-text">استاندارد</span>:<button className="icon-button danger-hover" onClick={()=>archive('unit',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>},
+      {key:'actions',label:'عملیات',render:(r)=>r.isSystem||!can('catalog.write')?<span className="muted-text">{r.isSystem?'استاندارد':'—'}</span>:<button className="icon-button danger-hover" onClick={()=>archive('unit',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>},
     ],
   };
 
-  const action = tab === 'products'
+  const action = !can('catalog.write') ? null : tab === 'products'
     ? <button className="button button-primary" onClick={openProduct}><Plus size={16}/> کالای جدید</button>
-    : <button className="button button-primary" onClick={()=>openSimple(tab.slice(0,-1))}><Plus size={16}/> {tab==='categories'?'دسته‌بندی جدید':tab==='brands'?'برند جدید':'واحد جدید'}</button>;
+    : <button className="button button-primary" onClick={()=>openSimple(({categories:'category',brands:'brand',units:'unit'})[tab])}><Plus size={16}/> {tab==='categories'?'دسته‌بندی جدید':tab==='brands'?'برند جدید':'واحد جدید'}</button>;
 
   return <>
     <PageHeader eyebrow="کاتالوگ کسب‌وکار" title="کالا و خدمات" description="کالاهای فعال، دسته‌بندی‌ها، برندها و واحدهای اندازه‌گیری را مدیریت کنید." actions={action}/>
@@ -148,7 +150,7 @@ export default function ProductsPage() {
           <FormField label="واحد دوم" name="secondaryUnitCode" value={form.secondaryUnitCode} onChange={(v)=>update('secondaryUnitCode',v)} options={unitOptions}/>
           {form.secondaryUnitCode && <><FormField label="صورت نسبت تبدیل" name="secondaryToBaseNumerator" type="number" min="1" value={form.secondaryToBaseNumerator} onChange={(v)=>update('secondaryToBaseNumerator',v)}/><FormField label="مخرج نسبت تبدیل" name="secondaryToBaseDenominator" type="number" min="1" value={form.secondaryToBaseDenominator} onChange={(v)=>update('secondaryToBaseDenominator',v)}/></>}
           <FormField label="قیمت خرید (ریال)" name="purchasePriceMinor" type="number" min="0" value={form.purchasePriceMinor} onChange={(v)=>update('purchasePriceMinor',v)}/>
-          <FormField label="قیمت خرده‌فروشی (ریال)" name="retailPriceMinor" type="number" min="0" value={form.retailPriceMinor} onChange={(v)=>update('retailPriceMinor',v)}/>
+          <FormField label="قیمت خرده‌فروشی (ریال)" name="retailPriceMinor" type="number" min="0" value={form.retailPriceMinor} onChange={(v)=>update('retailPriceMinor',v)} required/>
           <div className="form-full"><FormField label="آدرس تصویر" name="imageUrl" value={form.imageUrl} onChange={(v)=>update('imageUrl',v)}/></div>
           <div className="form-full"><FormField label="توضیحات" name="description" type="textarea" value={form.description} onChange={(v)=>update('description',v)}/></div>
         </>:modal==='category'?<>

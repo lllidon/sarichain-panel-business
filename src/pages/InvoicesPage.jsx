@@ -7,10 +7,12 @@ import DataTable from '../components/DataTable';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import { ErrorBanner, SuccessBanner } from '../components/Feedback';
+import { useAuth } from '../context/AuthContext';
 
 const newLine = () => ({ productId:'', quantity:'1', unitCode:'', priceTierCode:'retail', discountMinor:'0' });
 
 export default function InvoicesPage() {
+  const { can } = useAuth();
   const [invoices,setInvoices]=useState([]);
   const [customers,setCustomers]=useState([]);
   const [warehouses,setWarehouses]=useState([]);
@@ -33,15 +35,15 @@ export default function InvoicesPage() {
     try{
       const [i,c,w,p,u]=await Promise.all([
         api.get(`/invoices?limit=100&search=${encodeURIComponent(search)}${status?`&status=${status}`:''}`),
-        api.get('/customers?limit=100'),
-        api.get('/warehouses'),
-        api.get('/catalog/products?limit=100'),
-        api.get('/units'),
+        can('customers.read') ? api.get('/customers?limit=100') : Promise.resolve({items:[]}),
+        can('warehouses.read') ? api.get('/warehouses') : Promise.resolve([]),
+        can('catalog.read') ? api.get('/catalog/products?limit=100') : Promise.resolve({items:[]}),
+        can('catalog.read') ? api.get('/units') : Promise.resolve([]),
       ]);
       setInvoices(i.items||[]);setCustomers(c.items||[]);setWarehouses(w||[]);setProducts(p.items||[]);setUnits(u||[]);setError('');
     }catch(err){setError(err.message);}
     finally{setLoading(false);}
-  },[search,status]);
+  },[search,status,can]);
   useEffect(()=>{load();},[load]);
 
   const customerOptions=useMemo(()=>customers.filter(c=>c.isActive!==false).map(c=>({value:getId(c),label:c.displayName})),[customers]);
@@ -65,6 +67,7 @@ export default function InvoicesPage() {
   async function createInvoice(event){
     event.preventDefault();setSaving(true);setError('');
     try{
+      if(!can('invoices.create')||!can('warehouses.read'))throw new Error('برای ساخت فاکتور، مجوز ایجاد فاکتور و مشاهده انبار لازم است.');
       if(!customerId||!warehouseId||!lines.length)throw new Error('مشتری، انبار و حداقل یک ردیف کالا را انتخاب کنید.');
       const cart=await api.post('/carts',{customerId,warehouseId});
       const cartId=getId(cart);
@@ -116,14 +119,14 @@ export default function InvoicesPage() {
     {key:'due',label:'مانده',render:r=>formatMoney(r.dueMinor,r.currencyCode)},
     {key:'status',label:'وضعیت',render:r=><span className={`status-pill status-${r.status}`}>{statusLabel(r.status)}</span>},
     {key:'actions',label:'عملیات',render:r=><div className="row-actions">
-      {r.status==='draft'&&<button className="button button-small button-soft" onClick={()=>issue(r)}>صدور</button>}
-      {['issued','partially_paid'].includes(r.status)&&<button className="icon-button" title="ثبت دریافت وجه" onClick={()=>openPayment(r)}><Wallet size={16}/></button>}
-      {r.status==='draft'&&<button className="icon-button danger-hover" title="ابطال پیش‌نویس" onClick={()=>voidDraft(r)}>×</button>}
+      {r.status==='draft'&&can('invoices.issue')&&<button className="button button-small button-soft" onClick={()=>issue(r)}>صدور</button>}
+      {['issued','partially_paid'].includes(r.status)&&can('payments.create')&&<button className="icon-button" title="ثبت دریافت وجه" onClick={()=>openPayment(r)}><Wallet size={16}/></button>}
+      {r.status==='draft'&&can('invoices.issue')&&<button className="icon-button danger-hover" title="ابطال پیش‌نویس" onClick={()=>voidDraft(r)}>×</button>}
     </div>},
   ];
 
   return <>
-    <PageHeader eyebrow="چرخه فروش" title="فاکتورها" description="از سبد خرید مشتری فاکتور بسازید، صادر کنید و دریافت وجه را ثبت کنید." actions={<button className="button button-primary" onClick={openCreate}><Plus size={17}/> فاکتور جدید</button>}/>
+    <PageHeader eyebrow="چرخه فروش" title="فاکتورها" description="از سبد خرید مشتری فاکتور بسازید، صادر کنید و دریافت وجه را ثبت کنید." actions={can('invoices.create') && can('warehouses.read') ? <button className="button button-primary" onClick={openCreate}><Plus size={17}/> فاکتور جدید</button> : null}/>
     <SuccessBanner>{success}</SuccessBanner><ErrorBanner>{error}</ErrorBanner>
     <div className="filter-row">
       <div className="filter-label"><Receipt size={18}/><span>دفتر فروش و فاکتورها</span></div>
