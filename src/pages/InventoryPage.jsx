@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Boxes, MapPin, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { ArrowLeftRight, Boxes, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDate, formatMoney, formatNumber, getId, makeIdempotencyKey, statusLabel } from '../lib/format';
 import PageHeader from '../components/PageHeader';
@@ -8,6 +8,7 @@ import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import { ErrorBanner, SuccessBanner } from '../components/Feedback';
 import { useAuth } from '../context/AuthContext';
+import WarehouseLocationPicker from '../components/WarehouseLocationPicker';
 
 const tabs=[{id:'stock',label:'مانده موجودی'},{id:'movements',label:'گردش کالا'},{id:'warehouses',label:'انبارها'}];
 const blankOperation={productId:'',warehouseId:'',toWarehouseId:'',quantity:'1',unitCode:'piece',unitCostMinor:'0',quantityDelta:'1',reason:''};
@@ -25,7 +26,7 @@ export default function InventoryPage(){
   const [modal,setModal]=useState('');
   const [form,setForm]=useState(blankOperation);
   const [selectedAdjustmentReasons,setSelectedAdjustmentReasons]=useState([]);
-  const [warehouseForm,setWarehouseForm]=useState({code:'',name:'',address:'',description:'',latitude:'',longitude:''});
+  const [warehouseForm,setWarehouseForm]=useState({code:'',name:'',address:'',description:'',province:'',provinceCode:'',city:'',cityCode:'',latitude:'',longitude:''});
   const [editingWarehouse,setEditingWarehouse]=useState(null);
   const [syncingMarketplace,setSyncingMarketplace]=useState(false);
   const [saving,setSaving]=useState(false);
@@ -81,6 +82,10 @@ export default function InventoryPage(){
       name:row?.name||'',
       address:row?.address||'',
       description:row?.description||'',
+      province:row?.province||'',
+      provinceCode:row?.provinceCode||'',
+      city:row?.city||'',
+      cityCode:row?.cityCode||'',
       longitude:coordinates[0]===undefined?'':String(coordinates[0]),
       latitude:coordinates[1]===undefined?'':String(coordinates[1]),
     });
@@ -88,24 +93,27 @@ export default function InventoryPage(){
   }
 
   async function saveWarehouse(event){
-    event.preventDefault();setSaving(true);setError('');
+    event.preventDefault();setError('');
+    if(!warehouseForm.provinceCode||!warehouseForm.cityCode){
+      setError('ابتدا استان و شهر انبار را انتخاب کنید.');return;
+    }
+    if(warehouseForm.latitude===''||warehouseForm.longitude===''){
+      setError('محل دقیق انبار را با کلیک روی نقشه انتخاب کنید.');return;
+    }
+    setSaving(true);
     try{
       const payload={
         code:warehouseForm.code,
         name:warehouseForm.name,
+        province:warehouseForm.province,
+        provinceCode:warehouseForm.provinceCode,
+        city:warehouseForm.city,
+        cityCode:warehouseForm.cityCode,
+        latitude:Number(warehouseForm.latitude),
+        longitude:Number(warehouseForm.longitude),
         ...(warehouseForm.address?{address:warehouseForm.address}:{}),
         ...(warehouseForm.description?{description:warehouseForm.description}:{}),
       };
-      if(warehouseForm.latitude!==''&&warehouseForm.longitude!==''){
-        payload.latitude=Number(warehouseForm.latitude);
-        payload.longitude=Number(warehouseForm.longitude);
-      }else if(editingWarehouse?.location&&warehouseForm.latitude===''&&warehouseForm.longitude===''){
-        payload.latitude=null;
-        payload.longitude=null;
-      }else if(warehouseForm.latitude!==''||warehouseForm.longitude!==''){
-        payload.latitude=warehouseForm.latitude===''?null:Number(warehouseForm.latitude);
-        payload.longitude=warehouseForm.longitude===''?null:Number(warehouseForm.longitude);
-      }
       if(editingWarehouse){
         await api.patch(`/warehouses/${getId(editingWarehouse)}`,payload);
         setSuccess('اطلاعات انبار به‌روزرسانی شد.');
@@ -214,20 +222,18 @@ export default function InventoryPage(){
         <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>setModal('')}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت عملیات'}</button></div>
       </form>
     </Modal>
-    <Modal open={modal==='warehouse'} onClose={()=>{setModal('');setEditingWarehouse(null);}} title={editingWarehouse?'ویرایش انبار':'تعریف انبار جدید'} description="موقعیت جغرافیایی برای محاسبه فاصله انبار یا دفتر اصلی استفاده می‌شود.">
+    <Modal open={modal==='warehouse'} onClose={()=>{setModal('');setEditingWarehouse(null);}} title={editingWarehouse?'ویرایش انبار':'تعریف انبار جدید'} description="استان و شهر را انتخاب کنید، سپس محل دقیق را روی نقشه مشخص کنید." size="large">
       <form className="form-layout" onSubmit={saveWarehouse}>
         <FormField label="کد انبار" name="warehouseCode" value={warehouseForm.code} onChange={v=>setWarehouseForm(f=>({...f,code:v}))} required disabled={Boolean(editingWarehouse)}/>
         <FormField label="نام انبار" name="warehouseName" value={warehouseForm.name} onChange={v=>setWarehouseForm(f=>({...f,name:v}))} required/>
         <div className="form-full"><FormField label="نشانی" name="warehouseAddress" value={warehouseForm.address} onChange={v=>setWarehouseForm(f=>({...f,address:v}))}/></div>
         <div className="form-full"><FormField label="توضیحات" name="warehouseDescription" value={warehouseForm.description} onChange={v=>setWarehouseForm(f=>({...f,description:v}))}/></div>
         <div className="form-full">
-          <div className="adjustment-reason-picker">
-            <span className="adjustment-reason-label"><MapPin size={14}/> موقعیت جغرافیایی انبار / دفتر اصلی</span>
-            <small className="muted-text">مختصات را به صورت درجه اعشاری وارد کنید. هر دو مقدار باید ثبت شوند.</small>
-          </div>
+          <WarehouseLocationPicker
+            value={warehouseForm}
+            onChange={next=>setWarehouseForm(next)}
+          />
         </div>
-        <FormField label="عرض جغرافیایی (Latitude)" name="warehouseLatitude" type="number" step="any" min="-90" max="90" value={warehouseForm.latitude} onChange={v=>setWarehouseForm(f=>({...f,latitude:v}))} hint="بین ۹۰- تا ۹۰"/>
-        <FormField label="طول جغرافیایی (Longitude)" name="warehouseLongitude" type="number" step="any" min="-180" max="180" value={warehouseForm.longitude} onChange={v=>setWarehouseForm(f=>({...f,longitude:v}))} hint="بین ۱۸۰- تا ۱۸۰"/>
         <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
         <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>{setModal('');setEditingWarehouse(null);}}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ذخیره...':editingWarehouse?'ذخیره تغییرات':'ذخیره انبار'}</button></div>
       </form>
