@@ -14,9 +14,11 @@ const tabs = [
   { id: 'categories', label: 'دسته‌بندی‌ها' },
   { id: 'brands', label: 'برندها' },
   { id: 'units', label: 'واحدها' },
+  { id: 'attributes', label: 'ویژگی‌ها' },
   { id: 'core', label: 'کاتالوگ دهات' },
 ];
-const blankProduct = { name:'', sku:'', categoryId:'', brandId:'', baseUnitCode:'piece', secondaryUnitCode:'', secondaryToBaseNumerator:'1', secondaryToBaseDenominator:'1', purchasePriceMinor:'0', retailPriceMinor:'', wholesalePriceMinor:'', contractPriceMinor:'', description:'', imageUrl:'' };
+const blankProduct = { name:'', categoryId:'', brandId:'', baseUnitCode:'piece', secondaryUnitCode:'', secondaryToBaseNumerator:'1', secondaryToBaseDenominator:'1', purchasePriceMinor:'0', retailPriceMinor:'', wholesalePriceMinor:'', contractPriceMinor:'', description:'', imageUrl:'', attributes:{} };
+const attributeTypeLabels = { text:'متن', number:'عدد', select:'انتخابی', boolean:'بله / خیر' };
 const packageConvertibleDimensions = ['count', 'mass', 'volume', 'length', 'area'];
 const areUnitDimensionsCompatible = (baseDimension, secondaryDimension) =>
   baseDimension === secondaryDimension ||
@@ -30,6 +32,8 @@ export default function ProductsPage() {
   const [categories, setCategories] = useState([]);
   const [brands, setBrands] = useState([]);
   const [units, setUnits] = useState([]);
+  const [attributes, setAttributes] = useState([]);
+  const [editingAttribute, setEditingAttribute] = useState(null);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState('');
   const [editingProduct, setEditingProduct] = useState(null);
@@ -46,13 +50,14 @@ export default function ProductsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [p,c,b,u] = await Promise.all([
+      const [p,c,b,u,a] = await Promise.all([
         api.get('/catalog/products?limit=100'),
         api.get('/catalog/categories?limit=100'),
         api.get('/catalog/brands?limit=100'),
         api.get('/units'),
+        api.get('/catalog/attributes'),
       ]);
-      setProducts(p.items || []); setCategories(c.items || []); setBrands(b.items || []); setUnits(u || []);
+      setProducts(p.items || []); setCategories(c.items || []); setBrands(b.items || []); setUnits(u || []); setAttributes(a || []);
       setError('');
     } catch (err) { setError(err.message); }
     finally { setLoading(false); }
@@ -78,7 +83,7 @@ export default function ProductsPage() {
       .filter((unit) => unit.code !== form.baseUnitCode && areUnitDimensionsCompatible(baseDimension, unit.dimension))
       .map((unit) => ({ value:unit.code, label:unit.name + ' (' + unit.code + ')' }));
   }, [units, form.baseUnitCode]);
-  const categoryOptions = useMemo(() => categories.filter((c) => c.isActive !== false).map((c) => ({ value:getId(c), label:`${'— '.repeat(Math.max(0,Number(c.level || 1)-1))}${c.name}` })), [categories]);
+  const categoryOptions = useMemo(() => categories.filter((c) => c.isActive !== false).map((c) => ({ value:getId(c), label:`${c.code || '--'} · ${'— '.repeat(Math.max(0,Number(c.level || 1)-1))}${c.name}` })), [categories]);
   const brandOptions = useMemo(() => brands.filter((b) => b.isActive !== false).map((b) => ({ value:getId(b), label:b.name })), [brands]);
 
   function update(name, value) { setForm((current) => ({ ...current, [name]: value })); }
@@ -97,10 +102,11 @@ export default function ProductsPage() {
   }
   function openProduct(row) {
     setEditingProduct(row || null);
-    if (!row) setForm(blankProduct);
+    if (!row) setForm({ ...blankProduct, attributes:{} });
     else setForm({
       ...blankProduct,
-      name:row.name||'',sku:row.sku||'',categoryId:getId(row.categoryId),brandId:getId(row.brandId),
+      name:row.name||'',categoryId:getId(row.categoryId),brandId:getId(row.brandId),
+      attributes:(row.attributes||[]).reduce((values,item)=>({...values,[item.code]:item.value}),{}),
       baseUnitCode:row.baseUnitCode||'piece',secondaryUnitCode:row.secondaryUnitCode||'',
       secondaryToBaseNumerator:String(row.secondaryToBaseNumerator||1),secondaryToBaseDenominator:String(row.secondaryToBaseDenominator||1),
       purchasePriceMinor:String(row.purchasePriceMinor||0),
@@ -112,13 +118,31 @@ export default function ProductsPage() {
     setModal('product');setError('');
   }
   function openSimple(type) { setForm({ name:'', slug:'', parentId:'', description:'', code:'', dimension:'count', symbol:'' }); setModal(type); setError(''); }
+  function openAttribute(row) {
+    setEditingAttribute(row || null);
+    setForm({
+      name:row?.name||'',
+      type:row?.type||'text',
+      options:(row?.options||[]).join(', '),
+      unit:row?.unit||'',
+      isRequired:Boolean(row?.isRequired),
+    });
+    setModal('attribute');
+    setError('');
+  }
 
   async function save(event) {
     event.preventDefault(); setSaving(true); setError('');
     try {
       if (modal === 'product') {
+        const productAttributes = attributes.filter((definition)=>definition.isActive!==false).map((definition)=>{
+          const value=form.attributes?.[definition.code];
+          if(definition.type==='boolean')return {code:definition.code,value:Boolean(value)};
+          if(value===undefined||value===null||value==='')return null;
+          return {code:definition.code,value:definition.type==='number'?Number(value):value};
+        }).filter(Boolean);
         const payload = {
-          name: form.name, sku: form.sku, categoryId: form.categoryId,
+          name: form.name, categoryId: form.categoryId, attributes:productAttributes,
           baseUnitCode: form.baseUnitCode, purchasePriceMinor: Number(form.purchasePriceMinor || 0),
           prices: [
             ['retail',form.retailPriceMinor],
@@ -146,8 +170,14 @@ export default function ProductsPage() {
         await api.post('/catalog/brands', { name:form.name, slug:form.slug || slugify(form.name), ...(form.description ? {description:form.description} : {}) });
       } else if (modal === 'unit') {
         await api.post('/units', { code:form.code, name:form.name, dimension:form.dimension, ...(form.symbol ? {symbol:form.symbol} : {}) });
+      } else if (modal === 'attribute') {
+        const options=form.type==='select'?String(form.options||'').split(',').map(value=>value.trim()).filter(Boolean):[];
+        if(form.type==='select'&&!options.length)throw new Error('برای ویژگی انتخابی حداقل یک گزینه وارد کنید.');
+        const payload={name:form.name,type:form.type,options,...(form.unit?{unit:form.unit}:{}),isRequired:Boolean(form.isRequired)};
+        if(editingAttribute)await api.patch('/catalog/attributes/'+getId(editingAttribute),payload);
+        else await api.post('/catalog/attributes',payload);
       }
-      setModal(''); setEditingProduct(null); setSuccess('اطلاعات با موفقیت ثبت شد.'); await load();
+      setModal(''); setEditingProduct(null); setEditingAttribute(null); setSuccess('اطلاعات با موفقیت ثبت شد.'); await load();
     } catch (err) { setError(err.message); }
     finally { setSaving(false); }
   }
@@ -161,6 +191,7 @@ export default function ProductsPage() {
       if (type === 'category') await api.delete(`/catalog/categories/${id}`);
       if (type === 'brand') await api.delete(`/catalog/brands/${id}`);
       if (type === 'unit') await api.delete(`/units/${row.code}`);
+      if (type === 'attribute') await api.delete(`/catalog/attributes/${id}`);
       setSuccess('رکورد غیرفعال شد.'); await load();
     } catch (err) { setError(err.message); }
   }
@@ -177,6 +208,7 @@ export default function ProductsPage() {
     ],
     categories: [
       {key:'name',label:'دسته‌بندی',render:(r)=><strong>{'— '.repeat(Math.max(0,Number(r.level||1)-1))}{r.name}</strong>},
+      {key:'code',label:'کد دسته‌بندی',render:(r)=><strong dir="ltr">{r.code||'—'}</strong>},
       {key:'slug',label:'شناسه متنی'},
       {key:'source',label:'منبع',render:(r)=><span className="source-pill">{r.source==='core'?'دهات':'محلی'}</span>},
       {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<button className="icon-button danger-hover" onClick={()=>archive('category',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>:'—'},
@@ -193,6 +225,15 @@ export default function ProductsPage() {
       {key:'dimension',label:'نوع اندازه‌گیری'},
       {key:'symbol',label:'نماد'},
       {key:'actions',label:'عملیات',render:(r)=>r.isSystem||!can('catalog.write')?<span className="muted-text">{r.isSystem?'استاندارد':'—'}</span>:<button className="icon-button danger-hover" onClick={()=>archive('unit',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>},
+    ],
+    attributes: [
+      {key:'name',label:'ویژگی',render:(r)=><strong>{r.name}</strong>},
+      {key:'type',label:'نوع ورودی',render:(r)=>attributeTypeLabels[r.type]||r.type},
+      {key:'options',label:'گزینه‌ها',render:(r)=>(r.options||[]).join('، ')||'—'},
+      {key:'unit',label:'واحد',render:(r)=>r.unit||'—'},
+      {key:'required',label:'الزامی',render:(r)=>r.isRequired?'بله':'خیر'},
+      {key:'source',label:'نوع',render:(r)=><span className="source-pill">{r.isSystem?'استاندارد':'اختصاصی'}</span>},
+      {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<div className="row-actions"><button className="icon-button" onClick={()=>openAttribute(r)} title="ویرایش"><Pencil size={15}/></button>{!r.isSystem&&<button className="icon-button danger-hover" onClick={()=>archive('attribute',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>}</div>:'—'},
     ],
   };
 
@@ -223,21 +264,23 @@ export default function ProductsPage() {
 
   const action = tab==='core'?null:!can('catalog.write') ? null : tab === 'products'
     ? <button className="button button-primary" onClick={()=>openProduct()}><Plus size={16}/> کالای جدید</button>
-    : <button className="button button-primary" onClick={()=>openSimple(({categories:'category',brands:'brand',units:'unit'})[tab])}><Plus size={16}/> {tab==='categories'?'دسته‌بندی جدید':tab==='brands'?'برند جدید':'واحد جدید'}</button>;
+    : tab==='attributes'
+      ? <button className="button button-primary" onClick={()=>openAttribute()}><Plus size={16}/> ویژگی جدید</button>
+      : <button className="button button-primary" onClick={()=>openSimple(({categories:'category',brands:'brand',units:'unit'})[tab])}><Plus size={16}/> {tab==='categories'?'دسته‌بندی جدید':tab==='brands'?'برند جدید':'واحد جدید'}</button>;
 
   return <>
-    <PageHeader eyebrow="کاتالوگ کسب‌وکار" title="کالا و خدمات" description="کالاهای فعال، دسته‌بندی‌ها، برندها و واحدهای اندازه‌گیری را مدیریت کنید." actions={action}/>
+    <PageHeader eyebrow="کاتالوگ کسب‌وکار" title="کالا و خدمات" description="کالاها، دسته‌بندی‌ها، برندها، واحدها و ویژگی‌های قابل تنظیم محصولات را مدیریت کنید." actions={action}/>
     <SuccessBanner>{success}</SuccessBanner><ErrorBanner>{error}</ErrorBanner>
-    <div className="tabs-bar">{tabs.map((item)=><button key={item.id} className={tab===item.id?'tab-active':''} onClick={()=>{setTab(item.id);setSearch('');}}>{item.label}<span>{item.id==='products'?products.length:item.id==='categories'?categories.length:item.id==='brands'?brands.length:item.id==='units'?units.length:''}</span></button>)}</div>
+    <div className="tabs-bar">{tabs.map((item)=><button key={item.id} className={tab===item.id?'tab-active':''} onClick={()=>{setTab(item.id);setSearch('');}}>{item.label}<span>{item.id==='products'?products.length:item.id==='categories'?categories.length:item.id==='brands'?brands.length:item.id==='units'?units.length:item.id==='attributes'?attributes.length:''}</span></button>)}</div>
     {tab==='core'?<>
       <div className="core-toolbar"><div className="tabs-bar core-tabs">{[{id:'products',label:'محصولات'},{id:'categories',label:'دسته‌بندی‌ها'},{id:'brands',label:'برندها'}].map(item=><button key={item.id} className={coreType===item.id?'tab-active':''} onClick={()=>setCoreType(item.id)}>{item.label}</button>)}</div><span className="muted-text">داده‌های مرجع از هسته دهات</span></div>
       <DataTable columns={coreColumns} rows={coreItems} loading={coreLoading} search={coreSearch} onSearch={setCoreSearch} empty="رکوردی در کاتالوگ مرکزی پیدا نشد."/>
-    </>:<DataTable columns={columns[tab]} rows={tab==='products'?filteredProducts:tab==='categories'?categories:tab==='brands'?brands:units} loading={loading} search={tab==='products'?search:undefined} onSearch={setSearch} empty="هنوز اطلاعاتی در این بخش ثبت نشده است."/>}
-    <Modal open={Boolean(modal)} onClose={()=>setModal('')} title={modal==='product'?(editingProduct?'ویرایش کالا':'تعریف کالای جدید'):modal==='category'?'تعریف دسته‌بندی':modal==='brand'?'تعریف برند':'تعریف واحد کالا'} description="اطلاعات را مطابق ساختار کاتالوگ کسب‌وکار وارد کنید." size="large">
+    </>:<DataTable columns={columns[tab]} rows={tab==='products'?filteredProducts:tab==='categories'?categories:tab==='brands'?brands:tab==='attributes'?attributes:units} loading={loading} search={tab==='products'?search:undefined} onSearch={setSearch} empty="هنوز اطلاعاتی در این بخش ثبت نشده است."/>}
+    <Modal open={Boolean(modal)} onClose={()=>setModal('')} title={modal==='product'?(editingProduct?'ویرایش کالا':'تعریف کالای جدید'):modal==='category'?'تعریف دسته‌بندی':modal==='brand'?'تعریف برند':modal==='attribute'?(editingAttribute?'ویرایش ویژگی':'تعریف ویژگی جدید'):'تعریف واحد کالا'} description="اطلاعات را مطابق ساختار کاتالوگ کسب‌وکار وارد کنید." size="large">
       <form className="form-layout" onSubmit={save}>
         {modal==='product'?<>
           <FormField label="نام کالا" name="name" value={form.name} onChange={(v)=>update('name',v)} required/>
-          <FormField label="کد کالا (SKU)" name="sku" value={form.sku} onChange={(v)=>update('sku',v)} required/>
+          <div className="form-full product-code-field"><label className="form-field" htmlFor="productSku"><span>شناسه محصول (خودکار و غیرقابل تغییر)</span><input id="productSku" value={editingProduct?.sku||'پس از ثبت محصول تولید می‌شود'} disabled readOnly/><small>کد دو رقمی دسته‌بندی + شمارنده چهار رقمی؛ نمونه: 050001</small></label></div>
           <FormField label="دسته‌بندی" name="categoryId" value={form.categoryId} onChange={(v)=>update('categoryId',v)} options={categoryOptions} required/>
           <FormField label="برند" name="brandId" value={form.brandId} onChange={(v)=>update('brandId',v)} options={brandOptions}/>
           <FormField label="واحد اصلی" name="baseUnitCode" value={form.baseUnitCode} onChange={updateBaseUnit} options={unitOptions} required/>
@@ -247,6 +290,17 @@ export default function ProductsPage() {
           <FormField label="قیمت خرده‌فروشی (ریال)" name="retailPriceMinor" type="number" min="0" value={form.retailPriceMinor} onChange={(v)=>update('retailPriceMinor',v)}/>
           <FormField label="قیمت عمده‌فروشی (ریال)" name="wholesalePriceMinor" type="number" min="0" value={form.wholesalePriceMinor} onChange={(v)=>update('wholesalePriceMinor',v)}/>
           <FormField label="قیمت قراردادی (ریال)" name="contractPriceMinor" type="number" min="0" value={form.contractPriceMinor} onChange={(v)=>update('contractPriceMinor',v)}/>
+          <section className="form-full product-attributes-editor">
+            <div className="product-attributes-heading"><strong>مشخصات و ویژگی‌های محصول</strong><small>ویژگی‌ها از بخش مدیریت ویژگی‌ها قابل تنظیم و توسعه هستند.</small></div>
+            <div className="product-attributes-grid">
+              {attributes.filter(definition=>definition.isActive!==false).map(definition=>{
+                const value=form.attributes?.[definition.code]??(definition.type==='boolean'?false:'');
+                if(definition.type==='boolean')return <label className="form-field product-attribute-toggle" key={definition.code}><span>{definition.name}{definition.isRequired?' *':''}</span><input type="checkbox" checked={Boolean(value)} onChange={event=>update('attributes',{...(form.attributes||{}),[definition.code]:event.target.checked})}/>{definition.unit&&<small>{definition.unit}</small>}</label>;
+                return <FormField key={definition.code} label={definition.name+(definition.isRequired?' *':'')} name={'productAttribute_'+definition.code} type={definition.type==='number'?'number':'text'} value={value} onChange={next=>update('attributes',{...(form.attributes||{}),[definition.code]:definition.type==='number'?(next===''?'':Number(next)):next})} options={definition.type==='select'?(definition.options||[]).map(option=>({value:option,label:option})):undefined} hint={definition.unit||undefined}/>;
+              })}
+              {!attributes.length&&<div className="form-full muted-text">ویژگی‌ای تعریف نشده است. ابتدا از زبانه «ویژگی‌ها» مشخصات موردنیاز را اضافه کنید.</div>}
+            </div>
+          </section>
           <div className="form-full"><FormField label="آدرس تصویر" name="imageUrl" value={form.imageUrl} onChange={(v)=>update('imageUrl',v)}/></div>
           <div className="form-full"><FormField label="توضیحات" name="description" type="textarea" value={form.description} onChange={(v)=>update('description',v)}/></div>
         </>:modal==='category'?<>
@@ -258,6 +312,12 @@ export default function ProductsPage() {
           <FormField label="نام برند" name="name" value={form.name} onChange={(v)=>{update('name',v);if(!form.slug)update('slug',slugify(v));}} required/>
           <FormField label="شناسه متنی (Slug)" name="slug" value={form.slug} onChange={(v)=>update('slug',v)} required/>
           <div className="form-full"><FormField label="توضیحات" name="description" type="textarea" value={form.description} onChange={(v)=>update('description',v)}/></div>
+        </>:modal==='attribute'?<>
+          <FormField label="نام ویژگی" name="name" value={form.name} onChange={(v)=>update('name',v)} required/>
+          <FormField label="نوع ورودی" name="type" value={form.type} onChange={(v)=>update('type',v)} options={[{value:'text',label:'متن'},{value:'number',label:'عدد'},{value:'select',label:'انتخاب از فهرست'},{value:'boolean',label:'بله / خیر'}]} required/>
+          {form.type==='select'&&<div className="form-full"><FormField label="گزینه‌ها (با ویرگول جدا کنید)" name="options" value={form.options} onChange={(v)=>update('options',v)} placeholder="مثلاً ممتاز، درجه یک، درجه دو" required/></div>}
+          {form.type==='number'&&<FormField label="واحد اندازه‌گیری (اختیاری)" name="unit" value={form.unit} onChange={(v)=>update('unit',v)} placeholder="مثلاً کیلوگرم، سانتی‌متر"/>}
+          <label className="form-field product-attribute-toggle"><span>تکمیل این ویژگی برای محصول اجباری باشد</span><input type="checkbox" checked={Boolean(form.isRequired)} onChange={event=>update('isRequired',event.target.checked)}/></label>
         </>:<>
           <FormField label="کد واحد" name="code" value={form.code} onChange={(v)=>update('code',v)} required/>
           <FormField label="نام واحد" name="name" value={form.name} onChange={(v)=>update('name',v)} required/>
@@ -265,7 +325,7 @@ export default function ProductsPage() {
           <FormField label="نماد" name="symbol" value={form.symbol} onChange={(v)=>update('symbol',v)}/>
         </>}
         <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
-        <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>setModal('')}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ذخیره...':'ذخیره اطلاعات'}</button></div>
+        <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>{setModal('');setEditingAttribute(null);}}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ذخیره...':'ذخیره اطلاعات'}</button></div>
       </form>
     </Modal>
   </>;
