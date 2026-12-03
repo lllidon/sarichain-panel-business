@@ -93,7 +93,7 @@ export default function InvoicesPage() {
   }
 
   function updateIntegerLine(index,key,value){
-    if(value!==''&&(!/^\\d+$/.test(String(value))||!Number.isSafeInteger(Number(value))))return;
+    if(value!==''&&(!/^\d+$/.test(String(value))||!Number.isSafeInteger(Number(value))))return;
     updateLine(index,key,value);
   }
 
