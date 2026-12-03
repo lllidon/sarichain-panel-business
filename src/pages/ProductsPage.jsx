@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Archive, Boxes, Pencil, Plus } from 'lucide-react';
+import { Archive, Boxes, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatMoney, getId, slugify } from '../lib/format';
 import PageHeader from '../components/PageHeader';
@@ -34,6 +34,8 @@ export default function ProductsPage() {
   const [units, setUnits] = useState([]);
   const [attributes, setAttributes] = useState([]);
   const [marketplaceSyncStates, setMarketplaceSyncStates] = useState([]);
+  const [syncingMarketplace, setSyncingMarketplace] = useState(false);
+  const [marketplaceSyncRunId, setMarketplaceSyncRunId] = useState(0);
   const [editingAttribute, setEditingAttribute] = useState(null);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState('');
@@ -66,9 +68,29 @@ export default function ProductsPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  async function syncMarketplace() {
+    setSyncingMarketplace(true);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await api.post('/inventory/marketplace-sync/ensure', {});
+      if (result?.scheduled) {
+        setSuccess('درخواست همگام‌سازی با دهات ثبت شد؛ وضعیت انتشار محصولات به‌روزرسانی می‌شود.');
+      } else if (result?.alreadyRunning) {
+        setSuccess('همگام‌سازی در حال اجراست؛ وضعیت انتشار به‌روزرسانی می‌شود.');
+      } else {
+        setSuccess('درخواست همگام‌سازی ثبت نشد.');
+      }
+      setMarketplaceSyncRunId(value => value + 1);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSyncingMarketplace(false);
+    }
+  }
+
   useEffect(() => {
-    const linkedProducts = products.filter(product => product.coreProductId);
-    if (!linkedProducts.length) return;
+    if (!marketplaceSyncRunId) return;
     let active = true;
     let attempts = 0;
     let timeout;
@@ -76,26 +98,19 @@ export default function ProductsPage() {
       attempts += 1;
       try {
         const result = await api.get('/inventory/marketplace-sync/status');
-        if (!active) return;
-        const items = result.items || [];
-        setMarketplaceSyncStates(items);
-        const byProduct = new Map(items.map(item => [String(item.productId || item._id), item]));
-        const completed = linkedProducts.every(product => {
-          const state = byProduct.get(getId(product));
-          return state && state.status !== 'pending';
-        });
-        if (completed || attempts >= 12) return;
+        if (active) setMarketplaceSyncStates(result.items || []);
       } catch {
-        if (attempts >= 12) return;
+        // Keep the last known status while the background sync continues.
       }
-      if (active && attempts < 12) timeout = setTimeout(refreshSyncStatus, 5000);
+      if (attempts >= 12) return;
+      if (active) timeout = setTimeout(refreshSyncStatus, 5000);
     };
-    timeout = setTimeout(refreshSyncStatus, 2500);
+    void refreshSyncStatus();
     return () => {
       active = false;
       clearTimeout(timeout);
     };
-  }, [products]);
+  }, [marketplaceSyncRunId]);
 
   const loadCore = useCallback(async () => {
     if (tab !== 'core') return;
@@ -298,9 +313,14 @@ export default function ProductsPage() {
     }},
   ];
 
-  const action = tab==='core'?null:!can('catalog.write') ? null : tab === 'products'
-    ? <button className="button button-primary" onClick={()=>openProduct()}><Plus size={16}/> کالای جدید</button>
-    : tab==='attributes'
+  const action = tab==='core' ? null : tab === 'products'
+    ? <div className="row-actions">
+        {can('inventory.read') && <button className="button button-soft" onClick={syncMarketplace} disabled={syncingMarketplace || !products.some(product => product.coreProductId)}>
+          <RefreshCw size={16}/> {syncingMarketplace ? 'در حال ثبت...' : 'همگام‌سازی با دهات'}
+        </button>}
+        {can('catalog.write') && <button className="button button-primary" onClick={()=>openProduct()}><Plus size={16}/> کالای جدید</button>}
+      </div>
+    : !can('catalog.write') ? null : tab==='attributes'
       ? <button className="button button-primary" onClick={()=>openAttribute()}><Plus size={16}/> ویژگی جدید</button>
       : <button className="button button-primary" onClick={()=>openSimple(({categories:'category',brands:'brand',units:'unit'})[tab])}><Plus size={16}/> {tab==='categories'?'دسته‌بندی جدید':tab==='brands'?'برند جدید':'واحد جدید'}</button>;
 
