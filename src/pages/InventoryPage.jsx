@@ -170,9 +170,10 @@ export default function InventoryPage(){
     {key:'address',label:'نشانی',render:r=>r.address||'—'},
     {key:'location',label:'موقعیت جغرافیایی',render:r=>{
       const coordinates=r.location?.coordinates;
-      return coordinates?.length===2
-        ? <span dir="ltr">{Number(coordinates[1]).toFixed(6)}, {Number(coordinates[0]).toFixed(6)}</span>
-        : <span className="muted-text">ثبت نشده</span>;
+      return <div>
+        <strong>{[r.province,r.city].filter(Boolean).join('، ')||'ثبت نشده'}</strong>
+        {coordinates?.length===2&&<small className="table-subtext" dir="ltr">{Number(coordinates[1]).toFixed(6)}, {Number(coordinates[0]).toFixed(6)}</small>}
+      </div>;
     }},
     {key:'default',label:'وضعیت',render:r=>r.isDefault?<span className="status-pill status-paid">پیش‌فرض</span>:<span className="status-pill status-issued">فعال</span>},
     {key:'actions',label:'عملیات',render:r=><div className="row-actions">
