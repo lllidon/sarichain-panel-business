@@ -23,7 +23,7 @@ const groups = [
       { to: '/accounting', label: 'حسابداری', icon: BookOpen, permission: 'accounting.read' },
       { to: '/users', label: 'کاربران', icon: UserRoundCog, permission: 'users.manage' },
       { to: '/roles', label: 'نقش‌ها و دسترسی‌ها', icon: ShieldCheck, permission: 'roles.manage' },
-      { to: '/settings', label: 'تنظیمات کسب‌وکار', icon: Settings, permission: 'users.manage' },
+      { to: '/settings', label: 'تنظیمات کسب‌وکار', icon: Settings, permission: 'settings.manage' },
     ],
   },
 ];

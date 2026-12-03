@@ -35,7 +35,7 @@ export default function App() {
         <Route path="accounting" element={<Protected permission="accounting.read"><AccountingPage /></Protected>} />
         <Route path="users" element={<Protected permission="users.manage"><UsersPage /></Protected>} />
         <Route path="roles" element={<Protected permission="roles.manage"><RolesPage /></Protected>} />
-        <Route path="settings" element={<Protected permission="users.manage"><SettingsPage /></Protected>} />
+        <Route path="settings" element={<Protected permission="settings.manage"><SettingsPage /></Protected>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
