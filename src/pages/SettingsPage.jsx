@@ -6,6 +6,7 @@ import FormField from '../components/FormField';
 import { ErrorBanner, SuccessBanner } from '../components/Feedback';
 
 export default function SettingsPage() {
+  const yearCode = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { year:'2-digit', timeZone:'Asia/Tehran' }).formatToParts(new Date()).find(part=>part.type==='year')?.value || 'YY';
   const [businessName, setBusinessName] = useState('');
   const [storeCode, setStoreCode] = useState('');
   const [loading, setLoading] = useState(true);
@@ -56,7 +57,7 @@ export default function SettingsPage() {
         <FormField label="کد اختصاری فروشگاه" name="storeCode" value={storeCode} onChange={setStoreCode} placeholder="مثلاً DEK" required hint="۲ تا ۶ حرف یا رقم لاتین؛ فقط برای شماره فاکتورهای جدید استفاده می‌شود."/>
         <div className="settings-number-preview">
           <span>نمونه ساختار شماره فاکتور</span>
-          <strong dir="ltr">{(storeCode.trim().toUpperCase() || 'DEK')}YY000001</strong>
+          <strong dir="ltr">{(storeCode.trim().toUpperCase() || 'DEK')}{yearCode}000001</strong>
           <small>کد فروشگاه + سال شمسی دو رقمی + شمارنده شش‌رقمی</small>
         </div>
         <div className="settings-form-actions">
