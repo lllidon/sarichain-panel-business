@@ -20,6 +20,19 @@ function parseTaxRateBps(value){
   return Math.round(percent*100);
 }
 
+const TAX_RATE_STORAGE_KEY='business.invoice.taxRatePercent';
+const DEFAULT_TAX_PERCENT='10';
+
+function readSavedTaxPercent(){
+  try{
+    if(typeof window==='undefined')return DEFAULT_TAX_PERCENT;
+    const saved=window.localStorage.getItem(TAX_RATE_STORAGE_KEY);
+    return parseTaxRateBps(saved)!==null?saved:DEFAULT_TAX_PERCENT;
+  }catch{
+    return DEFAULT_TAX_PERCENT;
+  }
+}
+
 export default function InvoicesPage() {
   const { can } = useAuth();
   const [invoices,setInvoices]=useState([]);
@@ -34,7 +47,7 @@ export default function InvoicesPage() {
   const [customerId,setCustomerId]=useState('');
   const [warehouseId,setWarehouseId]=useState('');
   const [lines,setLines]=useState([newLine()]);
-  const [taxPercent,setTaxPercent]=useState('0');
+  const [taxPercent,setTaxPercent]=useState(readSavedTaxPercent);
   const [inventoryBalances,setInventoryBalances]=useState([]);
   const [inventoryLoading,setInventoryLoading]=useState(false);
   const [inventoryError,setInventoryError]=useState('');
@@ -84,7 +97,14 @@ export default function InvoicesPage() {
   const productOptions=useMemo(()=>products.map(p=>({value:getId(p),label:`${p.name} · ${p.sku}`})),[products]);
   const unitOptions=useMemo(()=>units.map(u=>({value:u.code,label:u.name})),[units]);
 
-  function openCreate(){setCustomerId('');setWarehouseId(warehouseOptions[0]?.value||'');setLines([newLine()]);setTaxPercent('0');setError('');setModal('create');}
+  function updateTaxPercent(value){
+    setTaxPercent(value);
+    if(parseTaxRateBps(value)!==null){
+      try{window.localStorage.setItem(TAX_RATE_STORAGE_KEY,value);}catch{}
+    }
+  }
+
+  function openCreate(){setCustomerId('');setWarehouseId(warehouseOptions[0]?.value||'');setLines([newLine()]);setTaxPercent(readSavedTaxPercent());setError('');setModal('create');}
   function updateLine(index,key,value){
     setLines(current=>current.map((line,i)=>{
       if(i!==index)return line;
@@ -335,11 +355,11 @@ export default function InvoicesPage() {
       <select value={status} onChange={e=>setStatus(e.target.value)}><option value="">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="issuing">در حال صدور</option><option value="issued">صادرشده</option><option value="partially_paid">پرداخت جزئی</option><option value="paid">تسویه‌شده</option><option value="void">باطل‌شده</option></select>
     </div>
     <DataTable columns={columns} rows={invoices} loading={loading} search={search} onSearch={setSearch} empty="فاکتوری برای نمایش وجود ندارد."/>
-    <Modal open={modal==='create'} onClose={()=>setModal('')} title="ایجاد فاکتور جدید" description="سبد مشتری ایجاد و سپس به پیش‌نویس فاکتور تبدیل می‌شود." size="large">
-      <form className="form-layout" onSubmit={createInvoice}>
+    <Modal open={modal==='create'} onClose={()=>setModal('')} title="پیش‌نویس فاکتور" description="سبد مشتری ایجاد و سپس به پیش‌نویس فاکتور تبدیل می‌شود." size="large">
+      <form className="form-layout invoice-create-form" onSubmit={createInvoice}>
         <FormField label="مشتری" name="invoiceCustomer" value={customerId} onChange={setCustomerId} options={customerOptions} required/>
         <FormField label="انبار خروج کالا" name="invoiceWarehouse" value={warehouseId} onChange={setWarehouseId} options={warehouseOptions} required/>
-        <FormField label="نرخ مالیات (%)" name="invoiceTaxRate" type="number" min="0" max="20" step="0.01" value={taxPercent} onChange={setTaxPercent} hint="از صفر تا ۲۰ درصد؛ پس از کسر تخفیف محاسبه می‌شود." required/>
+        <div className="invoice-tax-field"><FormField label="مالیات (%)" name="invoiceTaxRate" type="number" min="0" max="20" step="0.01" value={taxPercent} onChange={updateTaxPercent} required/></div>
         <div className="form-full line-items-heading"><strong>اقلام فاکتور</strong><button type="button" className="button button-small button-soft" onClick={()=>setLines(v=>[...v,newLine()])}><Plus size={15}/> افزودن ردیف</button></div>
         <div className="form-full invoice-inventory-hint">موجودی بر اساس انبار انتخاب‌شده و قیمت بر اساس سطح قیمت و واحد هر ردیف نمایش داده می‌شود. در صورت کمبود موجودی نیز می‌توانید پیش‌فاکتور ثبت کنید.</div>
         {lines.map((line,index)=><div className="invoice-line form-full" key={index}>
@@ -352,7 +372,7 @@ export default function InvoicesPage() {
           {lines.length>1&&<button type="button" className="icon-button danger-hover remove-line" onClick={()=>setLines(v=>v.filter((_,i)=>i!==index))}>×</button>}
         </div>)}
         <section className="form-full invoice-cart-summary">
-          <div className="invoice-cart-summary-heading"><strong>خلاصه سبد و محاسبه مالیات</strong><small>مالیات برای هر ردیف، پس از کسر تخفیف و با نرخ انتخاب‌شده محاسبه می‌شود.</small></div>
+          <div className="invoice-cart-summary-heading"><strong>خلاصه سبد و محاسبه مالیات</strong></div>
           <div className="invoice-cart-summary-grid">
             <div><span>جمع تعدادهای واردشده</span><strong>{formatNumber(cartSummary.quantity,3)}</strong><small>با واحدهای درج‌شده در هر ردیف</small></div>
             <div><span>تعداد ردیف کالا</span><strong>{formatNumber(lines.filter(line=>line.productId).length,0)}</strong></div>
@@ -365,7 +385,7 @@ export default function InvoicesPage() {
           </div>
         </section>
         <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
-        <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>setModal('')}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ساخت فاکتور...':'ساخت پیش‌نویس فاکتور'}</button></div>
+        <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>setModal('')}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ساخت...':'پیش‌نویس فاکتور'}</button></div>
       </form>
     </Modal>
     <Modal open={modal==='payment'} onClose={()=>setModal('')} title="ثبت دریافت وجه" description={payment.invoice? `فاکتور ${payment.invoice.number} · مانده ${formatMoney(payment.invoice.dueMinor,payment.invoice.currencyCode)}`:''}>
