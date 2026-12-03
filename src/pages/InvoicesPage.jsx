@@ -9,7 +9,8 @@ import FormField from '../components/FormField';
 import { ErrorBanner, SuccessBanner } from '../components/Feedback';
 import { useAuth } from '../context/AuthContext';
 
-const newLine = () => ({ productId:'', quantity:'1', unitCode:'', priceTierCode:'retail', discountMinor:'0' });
+const newLine = () => ({ productId:'', quantity:'1', unitCode:'', priceTierCode:'', discountMinor:'0' });
+const priceTierLabels = { retail:'خرده‌فروشی', wholesale:'عمده‌فروشی', contract:'قراردادی' };
 
 export default function InvoicesPage() {
   const { can } = useAuth();
@@ -25,6 +26,9 @@ export default function InvoicesPage() {
   const [customerId,setCustomerId]=useState('');
   const [warehouseId,setWarehouseId]=useState('');
   const [lines,setLines]=useState([newLine()]);
+  const [inventoryBalances,setInventoryBalances]=useState([]);
+  const [inventoryLoading,setInventoryLoading]=useState(false);
+  const [inventoryError,setInventoryError]=useState('');
   const [payment,setPayment]=useState({invoice:null,amountMinor:'',method:'cash',reference:''});
   const [saving,setSaving]=useState(false);
   const [processingInvoiceId,setProcessingInvoiceId]=useState('');
@@ -49,6 +53,23 @@ export default function InvoicesPage() {
   },[search,status,can]);
   useEffect(()=>{load();},[load]);
 
+  useEffect(()=>{
+    if(modal!=='create'||!warehouseId||!can('inventory.read')){
+      setInventoryBalances([]);
+      setInventoryLoading(false);
+      setInventoryError('');
+      return undefined;
+    }
+    let active=true;
+    setInventoryLoading(true);
+    setInventoryError('');
+    api.get(`/inventory/balances?warehouseId=${encodeURIComponent(warehouseId)}`)
+      .then(rows=>{if(active)setInventoryBalances(Array.isArray(rows)?rows:[]);})
+      .catch(err=>{if(active){setInventoryBalances([]);setInventoryError(err.message||'دریافت موجودی ناموفق بود.');}})
+      .finally(()=>{if(active)setInventoryLoading(false);});
+    return ()=>{active=false;};
+  },[modal,warehouseId,can]);
+
   const customerOptions=useMemo(()=>customers.filter(c=>c.isActive!==false).map(c=>({value:getId(c),label:c.displayName})),[customers]);
   const warehouseOptions=useMemo(()=>warehouses.filter(w=>w.isActive!==false).map(w=>({value:getId(w),label:w.name})),[warehouses]);
   const productOptions=useMemo(()=>products.map(p=>({value:getId(p),label:`${p.name} · ${p.sku}`})),[products]);
@@ -62,6 +83,10 @@ export default function InvoicesPage() {
       if(key==='productId'){
         const product=products.find(p=>getId(p)===value);
         next.unitCode=product?.baseUnitCode||'';
+        const availableTiers=(product?.prices||[]).map(price=>price.tierCode);
+        next.priceTierCode=availableTiers.includes(line.priceTierCode)
+          ? line.priceTierCode
+          : (availableTiers[0]||'');
       }
       return next;
     }));
@@ -71,6 +96,82 @@ export default function InvoicesPage() {
     const product=products.find(p=>getId(p)===line.productId);
     const codes=[product?.baseUnitCode,product?.secondaryUnitCode].filter(Boolean);
     return units.filter(unit=>codes.includes(unit.code)).map(unit=>({value:unit.code,label:unit.name}));
+  }
+
+
+  function unitFactor(product,unitCode){
+    if(!product||!unitCode)return 0;
+    if(unitCode===product.baseUnitCode)return 1;
+    if(unitCode===product.secondaryUnitCode){
+      const numerator=Number(product.secondaryToBaseNumerator);
+      const denominator=Number(product.secondaryToBaseDenominator);
+      return numerator>0&&denominator>0?numerator/denominator:0;
+    }
+    return 0;
+  }
+  function lineUnitPrice(line){
+    const product=products.find(p=>getId(p)===line.productId);
+    const tier=product?.prices?.find(price=>price.tierCode===line.priceTierCode);
+    const factor=unitFactor(product,line.unitCode);
+    if(!tier||!factor)return null;
+    return Math.round(Number(tier.amountMinor)*factor);
+  }
+  function lineStock(line){
+    const product=products.find(p=>getId(p)===line.productId);
+    if(!product)return null;
+    const factor=unitFactor(product,line.unitCode);
+    const balance=inventoryBalances.find(item=>
+      String(item.productId)===String(line.productId)&&String(item.warehouseId)===String(warehouseId)
+    );
+    const availableBase=Number(balance?.quantityBase||0);
+    const requestedBase=lines.reduce((sum,current)=>{
+      if(String(current.productId)!==String(line.productId))return sum;
+      return sum+(Number(current.quantity)||0)*unitFactor(product,current.unitCode);
+    },0);
+    return {
+      availableBase,
+      availableSelected:factor>0?availableBase/factor:availableBase,
+      requestedBase,
+      shortage:requestedBase>availableBase+0.000001,
+    };
+  }
+  function tierOptionsForLine(line){
+    const product=products.find(p=>getId(p)===line.productId);
+    return (product?.prices||[]).map(price=>({
+      value:price.tierCode,
+      label:priceTierLabels[price.tierCode]||price.tierCode,
+    }));
+  }
+  function renderLineInsights(line){
+    if(!line.productId)return null;
+    const product=products.find(p=>getId(p)===line.productId);
+    if(!product)return null;
+    const stock=lineStock(line);
+    const price=lineUnitPrice(line);
+    const unitName=units.find(unit=>unit.code===line.unitCode)?.name||line.unitCode||'—';
+    const baseUnitName=units.find(unit=>unit.code===product.baseUnitCode)?.name||product.baseUnitCode;
+    const currencyCode=product.currencyCode||'IRR';
+    const gross=price===null?null:Math.round((Number(line.quantity)||0)*price);
+    const net=gross===null?null:Math.max(0,gross-(Number(line.discountMinor)||0));
+    return <div className={`invoice-line-insights${stock?.shortage?' invoice-line-insights-warning':''}`}>
+      <div className="invoice-line-metric">
+        <span>موجودی در انبار انتخاب‌شده</span>
+        {inventoryLoading?<strong>در حال دریافت...</strong>:inventoryError?<strong className="invoice-line-error">نامشخص</strong>:!warehouseId?<strong>ابتدا انبار را انتخاب کنید</strong>:!can('inventory.read')?<strong>بدون دسترسی</strong>:<>
+          <strong>{formatNumber(stock?.availableSelected??0,3)} {unitName}</strong>
+          {line.unitCode!==product.baseUnitCode&&<small>معادل {formatNumber(stock?.availableBase??0,3)} {baseUnitName}</small>}
+        </>}
+      </div>
+      <div className="invoice-line-metric">
+        <span>قیمت واحد ({unitName})</span>
+        <strong>{price===null?'برای این سطح قیمت تعریف نشده':formatMoney(price,currencyCode)}</strong>
+      </div>
+      <div className="invoice-line-metric">
+        <span>جمع ردیف پس از تخفیف، قبل از مالیات</span>
+        <strong>{net===null?'—':formatMoney(net,currencyCode)}</strong>
+      </div>
+      {inventoryError&&<small className="invoice-line-error invoice-line-wide">خطا در دریافت موجودی: {inventoryError}</small>}
+      {stock?.shortage&&!inventoryLoading&&!inventoryError&&<small className="invoice-line-warning-text invoice-line-wide">موجودی این کالا برای مجموع تعداد ردیف‌های فاکتور کافی نیست؛ پیش‌فاکتور قابل ثبت است، اما برای صدور باید موجودی تأمین شود.</small>}
+    </div>;
   }
 
   async function createInvoice(event){
@@ -186,14 +287,16 @@ export default function InvoicesPage() {
         <FormField label="مشتری" name="invoiceCustomer" value={customerId} onChange={setCustomerId} options={customerOptions} required/>
         <FormField label="انبار خروج کالا" name="invoiceWarehouse" value={warehouseId} onChange={setWarehouseId} options={warehouseOptions} required/>
         <div className="form-full line-items-heading"><strong>اقلام فاکتور</strong><button type="button" className="button button-small button-soft" onClick={()=>setLines(v=>[...v,newLine()])}><Plus size={15}/> افزودن ردیف</button></div>
+        <div className="form-full invoice-inventory-hint">موجودی بر اساس انبار انتخاب‌شده و قیمت بر اساس سطح قیمت و واحد هر ردیف نمایش داده می‌شود. در صورت کمبود موجودی نیز می‌توانید پیش‌فاکتور ثبت کنید.</div>
         {lines.map((line,index)=><div className="invoice-line form-full" key={index}>
           <div className="line-number">{index+1}</div>
           <FormField label="کالا" name={`product-${index}`} value={line.productId} onChange={v=>updateLine(index,'productId',v)} options={productOptions} required/>
           <FormField label="تعداد" name={`quantity-${index}`} type="number" min="0.000001" step="0.000001" value={line.quantity} onChange={v=>updateLine(index,'quantity',v)} required/>
           <FormField label="واحد" name={`unit-${index}`} value={line.unitCode} onChange={v=>updateLine(index,'unitCode',v)} options={unitsForLine(line)} required/>
-          <FormField label="سطح قیمت" name={`tier-${index}`} value={line.priceTierCode} onChange={v=>updateLine(index,'priceTierCode',v)} options={[{value:'retail',label:'خرده‌فروشی'},{value:'wholesale',label:'عمده‌فروشی'},{value:'contract',label:'قراردادی'}]}/>
+          <FormField label="سطح قیمت" name={`tier-${index}`} value={line.priceTierCode} onChange={v=>updateLine(index,'priceTierCode',v)} options={tierOptionsForLine(line)}/>
           <FormField label="تخفیف (ریال)" name={`discount-${index}`} type="number" min="0" value={line.discountMinor} onChange={v=>updateLine(index,'discountMinor',v)}/>
           {lines.length>1&&<button type="button" className="icon-button danger-hover remove-line" onClick={()=>setLines(v=>v.filter((_,i)=>i!==index))}>×</button>}
+          {renderLineInsights(line)}
         </div>)}
         <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
         <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>setModal('')}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ساخت فاکتور...':'ساخت پیش‌نویس فاکتور'}</button></div>
