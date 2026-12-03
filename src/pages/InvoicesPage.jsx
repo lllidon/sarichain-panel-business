@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FileText, Plus, Printer, Receipt, Wallet } from 'lucide-react';
+import { FileText, Plus, Printer, Receipt, Wallet, Truck } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDate, formatMoney, formatNumber, getId, makeIdempotencyKey, statusLabel } from '../lib/format';
 import PageHeader from '../components/PageHeader';
@@ -10,6 +10,7 @@ import { ErrorBanner, SuccessBanner } from '../components/Feedback';
 import { useAuth } from '../context/AuthContext';
 
 const newLine = () => ({ productId:'', quantity:'1', unitCode:'', priceTierCode:'', discountMinor:'0' });
+const newPurchaseLine = () => ({ productId:'', quantity:'1', unitCode:'', unitCostMinor:'' });
 const priceTierLabels = { retail:'خرده‌فروشی', wholesale:'عمده‌فروشی', contract:'قراردادی' };
 
 function parseTaxRateBps(value){
@@ -35,7 +36,13 @@ function readSavedTaxPercent(){
 
 export default function InvoicesPage() {
   const { can } = useAuth();
+  const [invoiceView,setInvoiceView]=useState(()=>can('invoices.read')?'sales':'purchase');
   const [invoices,setInvoices]=useState([]);
+  const [purchaseInvoices,setPurchaseInvoices]=useState([]);
+  const [purchaseStatus,setPurchaseStatus]=useState('');
+  const [purchaseForm,setPurchaseForm]=useState({supplierName:'',supplierInvoiceNumber:'',warehouseId:'',notes:''});
+  const [purchaseLines,setPurchaseLines]=useState([newPurchaseLine()]);
+  const [purchaseIdempotencyKey,setPurchaseIdempotencyKey]=useState(()=>makeIdempotencyKey('purchase'));
   const [customers,setCustomers]=useState([]);
   const [warehouses,setWarehouses]=useState([]);
   const [products,setProducts]=useState([]);
@@ -62,17 +69,18 @@ export default function InvoicesPage() {
   const load=useCallback(async()=>{
     setLoading(true);
     try{
-      const [i,c,w,p,u]=await Promise.all([
-        api.get(`/invoices?limit=100&search=${encodeURIComponent(search)}${status?`&status=${status}`:''}`),
+      const [i,c,w,p,u,pi]=await Promise.all([
+        can('invoices.read') ? api.get(`/invoices?limit=100&search=${encodeURIComponent(search)}${status?`&status=${status}`:''}`) : Promise.resolve({items:[]}),
         can('customers.read') ? api.get('/customers?limit=100') : Promise.resolve({items:[]}),
         can('warehouses.read') ? api.get('/warehouses') : Promise.resolve([]),
         can('catalog.read') ? api.get('/catalog/products?limit=100') : Promise.resolve({items:[]}),
         can('catalog.read') ? api.get('/units') : Promise.resolve([]),
+        can('procurement.manage') ? api.get('/procurement/purchase-invoices?limit=100&search='+encodeURIComponent(search)+(purchaseStatus?'&status='+purchaseStatus:'')) : Promise.resolve({items:[]}),
       ]);
-      setInvoices(i.items||[]);setCustomers(c.items||[]);setWarehouses(w||[]);setProducts(p.items||[]);setUnits(u||[]);setError('');
+      setInvoices(i.items||[]);setPurchaseInvoices(pi.items||[]);setCustomers(c.items||[]);setWarehouses(w||[]);setProducts(p.items||[]);setUnits(u||[]);setError('');
     }catch(err){setError(err.message);}
     finally{setLoading(false);}
-  },[search,status,can]);
+  },[search,status,purchaseStatus,can]);
   useEffect(()=>{load();},[load]);
 
   useEffect(()=>{
@@ -105,6 +113,29 @@ export default function InvoicesPage() {
   }
 
   function openCreate(){setCustomerId('');setWarehouseId(warehouseOptions[0]?.value||'');setLines([newLine()]);setTaxPercent(readSavedTaxPercent());setError('');setModal('create');}
+  function openPurchaseCreate(){
+    setPurchaseForm({supplierName:'',supplierInvoiceNumber:'',warehouseId:warehouseOptions[0]?.value||'',notes:''});
+    setPurchaseLines([newPurchaseLine()]);
+    setPurchaseIdempotencyKey(makeIdempotencyKey('purchase'));
+    setError('');
+    setModal('purchase-create');
+  }
+  function updatePurchaseLine(index,key,value){
+    setPurchaseLines(current=>current.map((line,i)=>{
+      if(i!==index)return line;
+      const next={...line,[key]:value};
+      if(key==='productId'){
+        const product=products.find(item=>getId(item)===value);
+        next.unitCode=product?.baseUnitCode||'';
+      }
+      return next;
+    }));
+  }
+  function purchaseUnitsForLine(line){
+    const product=products.find(item=>getId(item)===line.productId);
+    const codes=[product?.baseUnitCode,product?.secondaryUnitCode].filter(Boolean);
+    return units.filter(unit=>codes.includes(unit.code)).map(unit=>({value:unit.code,label:unit.name}));
+  }
   function updateLine(index,key,value){
     setLines(current=>current.map((line,i)=>{
       if(i!==index)return line;
@@ -271,6 +302,77 @@ export default function InvoicesPage() {
     finally{setSaving(false);}
   }
 
+  const purchaseSummary=useMemo(()=>{
+    let pricedSubtotal=0;
+    let pricedItemCount=0;
+    let unpricedItemCount=0;
+    let quantity=0;
+    for(const line of purchaseLines){
+      if(!line.productId)continue;
+      quantity+=Number(line.quantity)||0;
+      const price=String(line.unitCostMinor??'').trim();
+      if(price&&Number.isSafeInteger(Number(price))&&Number(price)>0){
+        const lineTotal=Math.round((Number(line.quantity)||0)*Number(price));
+        pricedSubtotal+=lineTotal;
+        pricedItemCount+=1;
+      }else{
+        unpricedItemCount+=1;
+      }
+    }
+    const currencyCode=products.find(product=>purchaseLines.some(line=>line.productId===getId(product)))?.currencyCode||'IRR';
+    return {pricedSubtotal,pricedItemCount,unpricedItemCount,quantity,currencyCode};
+  },[purchaseLines,products]);
+
+  async function createPurchaseInvoice(event){
+    event.preventDefault();setSaving(true);setError('');
+    try{
+      if(!can('procurement.manage')||!can('inventory.write'))throw new Error('برای ثبت فاکتور خرید و ورود کالا به انبار، مجوز تدارکات و ثبت گردش موجودی لازم است.');
+      if(!purchaseForm.supplierName.trim()||purchaseForm.supplierName.trim().length<2)throw new Error('نام تأمین‌کننده را وارد کنید.');
+      if(!purchaseForm.warehouseId)throw new Error('انبار مقصد را انتخاب کنید.');
+      if(!purchaseLines.length||purchaseLines.some(line=>!line.productId||!line.unitCode))throw new Error('کالا و واحد تمام ردیف‌ها را انتخاب کنید.');
+      if(purchaseLines.some(line=>!Number.isFinite(Number(line.quantity))||Number(line.quantity)<=0))throw new Error('مقدار هر کالا باید بیشتر از صفر باشد.');
+      if(purchaseLines.some(line=>String(line.unitCostMinor??'').trim()!==''&&(!Number.isSafeInteger(Number(line.unitCostMinor))||Number(line.unitCostMinor)<1)))throw new Error('قیمت خرید باید عدد صحیح و بزرگ‌تر از صفر باشد یا خالی بماند.');
+      const created=await api.post('/procurement/purchase-invoices',{
+        supplierName:purchaseForm.supplierName.trim(),
+        ...(purchaseForm.supplierInvoiceNumber.trim()?{supplierInvoiceNumber:purchaseForm.supplierInvoiceNumber.trim()}:{}),
+        warehouseId:purchaseForm.warehouseId,
+        items:purchaseLines.map(line=>({
+          productId:line.productId,
+          quantity:Number(line.quantity),
+          unitCode:line.unitCode,
+          ...(String(line.unitCostMinor??'').trim()!==''?{unitCostMinor:Number(line.unitCostMinor)}:{}),
+        })),
+        idempotencyKey:purchaseIdempotencyKey,
+        ...(purchaseForm.notes.trim()?{notes:purchaseForm.notes.trim()}:{}),
+      });
+      const purchaseId=getId(created);
+      if(!purchaseId)throw new Error('فاکتور خرید از سرور دریافت نشد.');
+      setModal('');
+      try{
+        await api.post('/procurement/purchase-invoices/'+purchaseId+'/receive',{});
+        setSuccess('فاکتور خرید '+created.number+' ثبت شد و کالاها به انبار اضافه شدند.');
+        setError('');
+      }catch(receiveError){
+        setSuccess('فاکتور خرید '+created.number+' ذخیره شد؛ ورود به انبار کامل نشده است. از فهرست فاکتورهای خرید، ورود به انبار را دوباره اجرا کنید.');
+        setError(receiveError.message||'ورود کالا به انبار ناموفق بود.');
+      }
+      await load();
+    }catch(err){setError(err.message);}
+    finally{setSaving(false);}
+  }
+
+  async function receivePurchaseInvoice(row){
+    const purchaseId=getId(row);
+    if(!window.confirm('اقلام فاکتور خرید '+row.number+' به موجودی انبار اضافه شوند؟ عملیات ورود با کلید یکتا انجام می‌شود و در تلاش مجدد دوباره ثبت نخواهد شد.'))return;
+    setProcessingInvoiceId(purchaseId);setError('');
+    try{
+      await api.post('/procurement/purchase-invoices/'+purchaseId+'/receive',{});
+      setSuccess('اقلام فاکتور خرید '+row.number+' با موفقیت وارد انبار شدند.');
+      await load();
+    }catch(err){setError(err.message);}
+    finally{setProcessingInvoiceId('');}
+  }
+
   async function issue(row){
     const retry=row.status==='issuing';
     const prompt=retry
@@ -330,6 +432,20 @@ export default function InvoicesPage() {
     finally{setSaving(false);}
   }
 
+  const purchaseColumns=[
+    {key:'number',label:'شماره فاکتور',render:r=><strong className="table-primary">{r.number}</strong>},
+    {key:'supplier',label:'تأمین‌کننده',render:r=><div><strong>{r.supplierName}</strong>{r.supplierInvoiceNumber&&<small className="table-subtext">شماره سند: {r.supplierInvoiceNumber}</small>}</div>},
+    {key:'date',label:'تاریخ',render:r=>formatDate(r.createdAt)},
+    {key:'warehouse',label:'انبار مقصد',render:r=>warehouses.find(w=>getId(w)===String(r.warehouseId))?.name||'—'},
+    {key:'items',label:'تعداد اقلام',render:r=>formatNumber(r.items?.length||0,0)},
+    {key:'total',label:'جمع قیمت‌های ثبت‌شده',render:r=>r.pricedItemCount?formatMoney(r.pricedSubtotalMinor,r.currencyCode):'قیمت ثبت نشده'},
+    {key:'status',label:'وضعیت',render:r=><span className={'status-pill '+(r.status==='received'?'status-paid':r.status==='receiving'?'status-issued':'status-draft')}>{r.status==='received'?'وارد انبار شده':r.status==='receiving'?'در حال ورود':'پیش‌نویس · در انتظار ورود'}</span>},
+    {key:'actions',label:'عملیات',render:r=><div className="row-actions">
+      {r.status!=='received'&&can('inventory.write')&&<button className="button button-small button-soft" onClick={()=>receivePurchaseInvoice(r)} disabled={processingInvoiceId===getId(r)}>{processingInvoiceId===getId(r)?'در حال ورود...':r.status==='receiving'?'تلاش مجدد ورود':'ورود به انبار'}</button>}
+      {r.status==='received'&&<span className="positive-text">ثبت شد</span>}
+    </div>},
+  ];
+
   const columns=[
     {key:'number',label:'شماره فاکتور',render:r=><strong className="table-primary">{r.number}</strong>},
     {key:'customer',label:'مشتری',render:r=>r.customerSnapshot?.displayName||'—'},
@@ -348,13 +464,55 @@ export default function InvoicesPage() {
   ];
 
   return <>
-    <PageHeader eyebrow="چرخه فروش" title="فاکتورها" description="از سبد خرید مشتری فاکتور بسازید، صادر کنید و دریافت وجه را ثبت کنید." actions={can('invoices.create') && can('warehouses.read') ? <button className="button button-primary" onClick={openCreate}><Plus size={17}/> فاکتور جدید</button> : null}/>
+    <PageHeader eyebrow="فروش و تدارکات" title="فاکتورها" description="فاکتورهای فروش و خرید را مدیریت کنید؛ فاکتور خرید می‌تواند مستقیماً موجودی انبار را افزایش دهد." actions={invoiceView==='sales'?(can('invoices.create')&&can('warehouses.read')?<button className="button button-primary" onClick={openCreate}><Plus size={17}/> فاکتور فروش جدید</button>:null):(can('procurement.manage')&&can('inventory.write')&&can('warehouses.read')&&can('catalog.read')?<button className="button button-primary" onClick={openPurchaseCreate}><Plus size={17}/> فاکتور خرید جدید</button>:null)}/>
     <SuccessBanner>{success}</SuccessBanner><ErrorBanner>{error}</ErrorBanner>
-    <div className="filter-row">
-      <div className="filter-label"><Receipt size={18}/><span>دفتر فروش و فاکتورها</span></div>
-      <select value={status} onChange={e=>setStatus(e.target.value)}><option value="">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="issuing">در حال صدور</option><option value="issued">صادرشده</option><option value="partially_paid">پرداخت جزئی</option><option value="paid">تسویه‌شده</option><option value="void">باطل‌شده</option></select>
+    <div className="tabs-bar invoice-kind-tabs">
+      {can('invoices.read')&&<button className={invoiceView==='sales'?'tab-active':''} onClick={()=>setInvoiceView('sales')}><Receipt size={15}/> فاکتورهای فروش <span>{invoices.length}</span></button>}
+      {can('procurement.manage')&&<button className={invoiceView==='purchase'?'tab-active':''} onClick={()=>setInvoiceView('purchase')}><Truck size={15}/> فاکتورهای خرید <span>{purchaseInvoices.length}</span></button>}
     </div>
-    <DataTable columns={columns} rows={invoices} loading={loading} search={search} onSearch={setSearch} empty="فاکتوری برای نمایش وجود ندارد."/>
+    {invoiceView==='sales'&&<>
+      <div className="filter-row">
+        <div className="filter-label"><Receipt size={18}/><span>دفتر فروش و فاکتورها</span></div>
+        <select value={status} onChange={e=>setStatus(e.target.value)}><option value="">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="issuing">در حال صدور</option><option value="issued">صادرشده</option><option value="partially_paid">پرداخت جزئی</option><option value="paid">تسویه‌شده</option><option value="void">باطل‌شده</option></select>
+      </div>
+      <DataTable columns={columns} rows={invoices} loading={loading} search={search} onSearch={setSearch} empty="فاکتوری برای نمایش وجود ندارد."/>
+    </>}
+    {invoiceView==='purchase'&&<>
+      <div className="filter-row">
+        <div className="filter-label"><Truck size={18}/><span>دفتر فاکتورهای خرید و ورود کالا</span></div>
+        <select value={purchaseStatus} onChange={e=>setPurchaseStatus(e.target.value)}><option value="">همه وضعیت‌ها</option><option value="draft">در انتظار ورود</option><option value="receiving">در حال ورود</option><option value="received">وارد انبار شده</option></select>
+      </div>
+      <DataTable columns={purchaseColumns} rows={purchaseInvoices} loading={loading} search={search} onSearch={setSearch} empty="فاکتور خریدی ثبت نشده است."/>
+    </>}
+    <Modal open={modal==='purchase-create'} onClose={()=>setModal('')} title="ثبت فاکتور خرید" description="با ثبت فاکتور، اقلام به انبار انتخاب‌شده وارد می‌شوند. قیمت خرید اختیاری است." size="large">
+      <form className="form-layout purchase-invoice-form" onSubmit={createPurchaseInvoice}>
+        <FormField label="نام تأمین‌کننده" name="purchaseSupplier" value={purchaseForm.supplierName} onChange={v=>setPurchaseForm(current=>({...current,supplierName:v}))} required/>
+        <FormField label="شماره فاکتور تأمین‌کننده" name="purchaseSupplierInvoiceNumber" value={purchaseForm.supplierInvoiceNumber} onChange={v=>setPurchaseForm(current=>({...current,supplierInvoiceNumber:v}))}/>
+        <div className="form-full"><FormField label="انبار مقصد" name="purchaseWarehouse" value={purchaseForm.warehouseId} onChange={v=>setPurchaseForm(current=>({...current,warehouseId:v}))} options={warehouseOptions} required/></div>
+        <div className="form-full line-items-heading"><strong>اقلام فاکتور خرید</strong><button type="button" className="button button-small button-soft" onClick={()=>setPurchaseLines(current=>[...current,newPurchaseLine()])}><Plus size={15}/> افزودن کالا</button></div>
+        <div className="form-full purchase-price-hint">قیمت خرید هر واحد اختیاری است. اگر قیمت وارد شود، بهای میانگین موجودی به‌صورت وزنی به‌روزرسانی می‌شود؛ اگر خالی بماند فقط مقدار موجودی افزایش می‌یابد.</div>
+        {purchaseLines.map((line,index)=><div className="invoice-line purchase-invoice-line form-full" key={index}>
+          <div className="line-number">{index+1}</div>
+          <FormField label="کالا" name={'purchase-product-'+index} value={line.productId} onChange={v=>updatePurchaseLine(index,'productId',v)} options={productOptions} required/>
+          <FormField label="مقدار" name={'purchase-quantity-'+index} type="number" min="0.000001" max="1000000000" step="0.000001" value={line.quantity} onChange={v=>updatePurchaseLine(index,'quantity',v)} required/>
+          <FormField label="واحد" name={'purchase-unit-'+index} value={line.unitCode} onChange={v=>updatePurchaseLine(index,'unitCode',v)} options={purchaseUnitsForLine(line)} required/>
+          <FormField label="قیمت خرید هر واحد (ریال) · اختیاری" name={'purchase-cost-'+index} type="number" min="1" max={Number.MAX_SAFE_INTEGER} step="1" value={line.unitCostMinor} onChange={v=>updatePurchaseLine(index,'unitCostMinor',v)}/>
+          {purchaseLines.length>1&&<button type="button" className="icon-button danger-hover remove-line" title="حذف ردیف" onClick={()=>setPurchaseLines(current=>current.filter((_,i)=>i!==index))}>×</button>}
+        </div>)}
+        <section className="form-full invoice-cart-summary purchase-invoice-summary">
+          <div className="invoice-cart-summary-heading"><strong>خلاصه فاکتور خرید</strong></div>
+          <div className="invoice-cart-summary-grid">
+            <div><span>تعداد اقلام قیمت‌دار</span><strong>{formatNumber(purchaseSummary.pricedItemCount,0)}</strong></div>
+            <div><span>تعداد اقلام بدون قیمت</span><strong>{formatNumber(purchaseSummary.unpricedItemCount,0)}</strong></div>
+            <div><span>جمع قیمت‌های ثبت‌شده</span><strong>{formatMoney(purchaseSummary.pricedSubtotal,purchaseSummary.currencyCode)}</strong><small>بدون احتساب اقلام بدون قیمت</small></div>
+            <div><span>مجموع مقدار</span><strong>{formatNumber(purchaseSummary.quantity,3)}</strong><small>مقدارها با واحد انتخابی</small></div>
+          </div>
+        </section>
+        <div className="form-full"><FormField label="توضیحات" name="purchaseNotes" value={purchaseForm.notes} onChange={v=>setPurchaseForm(current=>({...current,notes:v}))} type="textarea"/></div>
+        <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
+        <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>setModal('')}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ثبت و ورود...':'ثبت فاکتور و ورود کالا به انبار'}</button></div>
+      </form>
+    </Modal>
     <Modal open={modal==='create'} onClose={()=>setModal('')} title="پیش‌نویس فاکتور" description="سبد مشتری ایجاد و سپس به پیش‌نویس فاکتور تبدیل می‌شود." size="large">
       <form className="form-layout invoice-create-form" onSubmit={createInvoice}>
         <FormField label="مشتری" name="invoiceCustomer" value={customerId} onChange={setCustomerId} options={customerOptions} required/>
