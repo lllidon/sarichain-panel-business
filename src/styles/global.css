@@ -469,3 +469,67 @@ svg{flex-shrink:0}
   .invoice-cart-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .invoice-cart-summary-grid .invoice-summary-net{border-right:0;padding-right:0}
 }
+
+
+/* Product attributes and immutable generated SKU */
+.product-code-field .form-field input:disabled{
+  background:#f3f7f3;
+  color:#2c6844;
+  font-weight:800;
+  direction:ltr;
+  text-align:left;
+}
+.product-attributes-editor{
+  border:1px solid #e4ece5;
+  border-radius:11px;
+  padding:13px;
+  background:#fbfdfb;
+}
+.product-attributes-heading{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  margin-bottom:12px;
+}
+.product-attributes-heading strong{font-size:11px;color:#315d42}
+.product-attributes-heading small{font-size:9px;color:#87938a}
+.product-attributes-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+}
+.product-attribute-toggle{
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  min-height:40px;
+  padding:9px 11px;
+  border:1px solid #e7eee8;
+  border-radius:9px;
+  background:#fff;
+}
+.product-attribute-toggle span{font-size:10px;color:#66746a}
+.product-attribute-toggle input{width:16px;height:16px;accent-color:var(--green)}
+.settings-panel{
+  max-width:760px;
+  border:1px solid #e6ece7;
+  border-radius:13px;
+  background:#fff;
+  padding:18px;
+}
+.settings-panel-heading{display:flex;align-items:center;gap:12px;padding-bottom:15px;border-bottom:1px solid #edf1ed}
+.settings-panel-icon{width:40px;height:40px;border-radius:11px;background:#eff7f0;color:#286b47;display:grid;place-items:center}
+.settings-panel-heading>div{display:grid;gap:4px}
+.settings-panel-heading strong{font-size:12px;color:#314438}
+.settings-panel-heading small{font-size:9px;color:#8a968d}
+.settings-form{display:grid;gap:15px;padding-top:17px}
+.settings-number-preview{display:grid;gap:6px;padding:13px;border:1px dashed #d9e7dc;border-radius:10px;background:#f8fbf8}
+.settings-number-preview span,.settings-number-preview small{font-size:9px;color:#849087}
+.settings-number-preview strong{font-size:18px;letter-spacing:1px;color:#246b43}
+.settings-form-actions{display:flex;justify-content:flex-end}
+@media(max-width:560px){
+  .product-attributes-grid{grid-template-columns:1fr}
+  .settings-panel{padding:13px}
+}
