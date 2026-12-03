@@ -1,0 +1,2 @@
+import { Link } from 'react-router-dom';
+export default function NotFoundPage(){return <div className="not-found"><strong>۴۰۴</strong><h1>این صفحه پیدا نشد</h1><p>صفحه موردنظر در پنل کسب‌وکار وجود ندارد.</p><Link className="button button-primary" to="/">بازگشت به داشبورد</Link></div>;}

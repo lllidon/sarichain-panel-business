@@ -1,0 +1,79 @@
+import { useCallback, useEffect, useState } from 'react';
+import { BookOpen, CheckCircle2, Scale } from 'lucide-react';
+import { api } from '../lib/api';
+import { formatDate, formatMoney, getId } from '../lib/format';
+import PageHeader from '../components/PageHeader';
+import DataTable from '../components/DataTable';
+import { ErrorBanner } from '../components/Feedback';
+
+const tabs=[{id:'accounts',label:'سرفصل حساب‌ها'},{id:'journals',label:'اسناد روزنامه'},{id:'trial',label:'تراز آزمایشی'},{id:'customers',label:'مانده مشتریان'}];
+
+export default function AccountingPage(){
+  const [tab,setTab]=useState('accounts');
+  const [accounts,setAccounts]=useState([]);
+  const [journals,setJournals]=useState([]);
+  const [trial,setTrial]=useState({items:[],totalDebitMinor:0,totalCreditMinor:0,isBalanced:true});
+  const [balances,setBalances]=useState([]);
+  const [customers,setCustomers]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+
+  const load=useCallback(async()=>{
+    setLoading(true);
+    try{
+      const [a,j,t,b,c]=await Promise.all([
+        api.get('/accounting/accounts'),api.get('/accounting/journals?limit=100'),
+        api.get('/accounting/trial-balance'),api.get('/accounting/customer-balances'),
+        api.get('/customers?limit=100'),
+      ]);
+      setAccounts(a||[]);setJournals(j.items||[]);setTrial(t||{items:[]});setBalances(b||[]);setCustomers(c.items||[]);setError('');
+    }catch(err){setError(err.message);}
+    finally{setLoading(false);}
+  },[]);
+  useEffect(()=>{load();},[load]);
+
+  const customerMap=new Map(customers.map(c=>[getId(c),c.displayName]));
+  const accountColumns=[
+    {key:'code',label:'کد حساب',render:r=><strong className="table-primary">{r.code}</strong>},
+    {key:'name',label:'عنوان حساب'},
+    {key:'type',label:'ماهیت',render:r=>({asset:'دارایی',liability:'بدهی',equity:'حقوق مالکانه',income:'درآمد',expense:'هزینه'}[r.type]||r.type)},
+    {key:'system',label:'نوع',render:r=><span className="source-pill">{r.isSystem?'سیستمی':'سفارشی'}</span>},
+  ];
+  const journalColumns=[
+    {key:'journalNumber',label:'شماره سند',render:r=><strong className="table-primary">{r.journalNumber}</strong>},
+    {key:'date',label:'تاریخ',render:r=>formatDate(r.createdAt,true)},
+    {key:'description',label:'شرح سند'},
+    {key:'debit',label:'جمع بدهکار',render:r=>formatMoney(r.totalDebitMinor,r.currencyCode)},
+    {key:'credit',label:'جمع بستانکار',render:r=>formatMoney(r.totalCreditMinor,r.currencyCode)},
+    {key:'status',label:'وضعیت',render:r=><span className="status-pill status-paid">تراز</span>},
+  ];
+  const trialColumns=[
+    {key:'code',label:'کد حساب',render:r=><strong>{r._id}</strong>},
+    {key:'name',label:'عنوان حساب'},
+    {key:'debit',label:'گردش بدهکار',render:r=>formatMoney(r.debitMinor)},
+    {key:'credit',label:'گردش بستانکار',render:r=>formatMoney(r.creditMinor)},
+    {key:'balance',label:'مانده',render:r=>formatMoney(Math.abs(Number(r.debitMinor||0)-Number(r.creditMinor||0)))},
+  ];
+  const customerColumns=[
+    {key:'customer',label:'مشتری',render:r=><strong>{customerMap.get(String(r.customerId))||'مشتری'}</strong>},
+    {key:'debit',label:'بدهکار',render:r=>formatMoney(r.debitMinor)},
+    {key:'credit',label:'بستانکار',render:r=>formatMoney(r.creditMinor)},
+    {key:'balance',label:'مانده',render:r=><strong className={Number(r.balanceMinor)>=0?'negative-text':'positive-text'}>{formatMoney(Math.abs(r.balanceMinor))}</strong>},
+  ];
+
+  return <>
+    <PageHeader eyebrow="دفتر مالی" title="حسابداری" description="سرفصل‌ها و اسناد دوبل ایجادشده توسط عملیات فروش و دریافت وجه را بررسی کنید."/>
+    <ErrorBanner>{error}</ErrorBanner>
+    <div className="accounting-summary">
+      <div className="summary-box"><div className="summary-icon"><BookOpen size={19}/></div><div><span>تعداد اسناد روزنامه</span><strong>{new Intl.NumberFormat('fa-IR').format(journals.length)}</strong></div></div>
+      <div className="summary-box"><div className="summary-icon"><Scale size={19}/></div><div><span>جمع بدهکار تراز</span><strong>{formatMoney(trial.totalDebitMinor)}</strong></div></div>
+      <div className="summary-box"><div className="summary-icon"><CheckCircle2 size={19}/></div><div><span>وضعیت تراز</span><strong className={trial.isBalanced?'positive-text':'negative-text'}>{trial.isBalanced?'متوازن':'نیازمند بررسی'}</strong></div></div>
+    </div>
+    <div className="tabs-bar">{tabs.map(t=><button key={t.id} className={tab===t.id?'tab-active':''} onClick={()=>setTab(t.id)}>{t.label}</button>)}</div>
+    {tab==='accounts'&&<DataTable columns={accountColumns} rows={accounts} loading={loading} empty="سرفصل حسابی ثبت نشده است."/>}
+    {tab==='journals'&&<DataTable columns={journalColumns} rows={journals} loading={loading} empty="سند روزنامه‌ای ثبت نشده است."/>}
+    {tab==='trial'&&<><div className={`balance-banner ${trial.isBalanced?'balanced':'unbalanced'}`}><span>{trial.isBalanced?'تراز آزمایشی متوازن است.':'اختلاف در جمع بدهکار و بستانکار وجود دارد.'}</span><strong>بدهکار: {formatMoney(trial.totalDebitMinor)} <i/> بستانکار: {formatMoney(trial.totalCreditMinor)}</strong></div><DataTable columns={trialColumns} rows={trial.items||[]} loading={loading} empty="گردش حسابی برای محاسبه تراز وجود ندارد."/></>}
+    {tab==='customers'&&<DataTable columns={customerColumns} rows={balances} loading={loading} empty="مانده‌ای برای مشتریان ثبت نشده است."/>}
+    <div className="accounting-note">اسناد این نسخه به‌صورت خودکار و دوبل هنگام صدور فاکتور و ثبت دریافت وجه ساخته می‌شوند. ویرایش مستقیم اسناد صادرشده در این نسخه فعال نیست.</div>
+  </>;
+}
