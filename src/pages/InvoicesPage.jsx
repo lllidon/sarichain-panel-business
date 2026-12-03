@@ -12,6 +12,14 @@ import { useAuth } from '../context/AuthContext';
 const newLine = () => ({ productId:'', quantity:'1', unitCode:'', priceTierCode:'', discountMinor:'0' });
 const priceTierLabels = { retail:'خرده‌فروشی', wholesale:'عمده‌فروشی', contract:'قراردادی' };
 
+function parseTaxRateBps(value){
+  const raw=String(value??'').trim();
+  if(!/^(?:\d{1,2})(?:\.\d{1,2})?$/.test(raw))return null;
+  const percent=Number(raw);
+  if(!Number.isFinite(percent)||percent<0||percent>20)return null;
+  return Math.round(percent*100);
+}
+
 export default function InvoicesPage() {
   const { can } = useAuth();
   const [invoices,setInvoices]=useState([]);
@@ -26,6 +34,7 @@ export default function InvoicesPage() {
   const [customerId,setCustomerId]=useState('');
   const [warehouseId,setWarehouseId]=useState('');
   const [lines,setLines]=useState([newLine()]);
+  const [taxPercent,setTaxPercent]=useState('0');
   const [inventoryBalances,setInventoryBalances]=useState([]);
   const [inventoryLoading,setInventoryLoading]=useState(false);
   const [inventoryError,setInventoryError]=useState('');
@@ -75,7 +84,7 @@ export default function InvoicesPage() {
   const productOptions=useMemo(()=>products.map(p=>({value:getId(p),label:`${p.name} · ${p.sku}`})),[products]);
   const unitOptions=useMemo(()=>units.map(u=>({value:u.code,label:u.name})),[units]);
 
-  function openCreate(){setCustomerId('');setWarehouseId(warehouseOptions[0]?.value||'');setLines([newLine()]);setError('');setModal('create');}
+  function openCreate(){setCustomerId('');setWarehouseId(warehouseOptions[0]?.value||'');setLines([newLine()]);setTaxPercent('0');setError('');setModal('create');}
   function updateLine(index,key,value){
     setLines(current=>current.map((line,i)=>{
       if(i!==index)return line;
@@ -184,21 +193,34 @@ export default function InvoicesPage() {
   }
 
   const cartSummary=useMemo(()=>{
+    const parsedTaxRateBps=parseTaxRateBps(taxPercent);
+    const taxRateBps=parsedTaxRateBps??0;
     const totals=lines.reduce((sum,line)=>{
       const price=lineUnitPrice(line);
       const quantity=Number(line.quantity)||0;
       const gross=price===null?0:Math.round(quantity*price);
       const discount=Math.min(gross,Math.max(0,Number(line.discountMinor)||0));
+      const taxableAmount=gross-discount;
+      const lineTax=Math.round(taxableAmount*taxRateBps/10000);
       return {
         quantity:sum.quantity+quantity,
         gross:sum.gross+gross,
         discount:sum.discount+discount,
+        tax:sum.tax+lineTax,
         pricedLines:sum.pricedLines+(line.productId&&price!==null?1:0),
       };
-    },{quantity:0,gross:0,discount:0,pricedLines:0});
+    },{quantity:0,gross:0,discount:0,tax:0,pricedLines:0});
+    const net=totals.gross-totals.discount;
     const currencyCode=products.find(product=>lines.some(line=>line.productId===getId(product)))?.currencyCode||'IRR';
-    return {...totals,net:totals.gross-totals.discount,currencyCode};
-  },[lines,products]);
+    return {
+      ...totals,
+      net,
+      taxRateBps,
+      taxRateValid:parsedTaxRateBps!==null,
+      total:net+totals.tax,
+      currencyCode,
+    };
+  },[lines,products,taxPercent]);
 
   async function createInvoice(event){
     event.preventDefault();setSaving(true);setError('');
@@ -208,7 +230,9 @@ export default function InvoicesPage() {
       if(lines.some(line=>!Number.isSafeInteger(Number(line.quantity))||Number(line.quantity)<1))throw new Error('تعداد هر کالا باید عدد صحیح و حداقل ۱ باشد.');
       if(lines.some(line=>!Number.isSafeInteger(Number(line.discountMinor||0))||Number(line.discountMinor||0)<0))throw new Error('تخفیف هر ردیف باید عدد صحیح و غیرمنفی باشد.');
       if(lines.some(line=>lineUnitPrice(line)===null))throw new Error('برای تمام کالاها باید سطح قیمت دارای قیمت تعریف‌شده انتخاب شود.');
-      const cart=await api.post('/carts',{customerId,warehouseId});
+      const taxRateBps=parseTaxRateBps(taxPercent);
+      if(taxRateBps===null)throw new Error('نرخ مالیات باید عددی بین صفر تا ۲۰ درصد و حداکثر با دو رقم اعشار باشد.');
+      const cart=await api.post('/carts',{customerId,warehouseId,taxRateBps});
       const cartId=getId(cart);
       if(!cartId)throw new Error('سبد خرید از سرور دریافت نشد.');
       const current=await api.get(`/carts/${cartId}`);
@@ -315,6 +339,7 @@ export default function InvoicesPage() {
       <form className="form-layout" onSubmit={createInvoice}>
         <FormField label="مشتری" name="invoiceCustomer" value={customerId} onChange={setCustomerId} options={customerOptions} required/>
         <FormField label="انبار خروج کالا" name="invoiceWarehouse" value={warehouseId} onChange={setWarehouseId} options={warehouseOptions} required/>
+        <FormField label="نرخ مالیات (%)" name="invoiceTaxRate" type="number" min="0" max="20" step="0.01" value={taxPercent} onChange={setTaxPercent} hint="از صفر تا ۲۰ درصد؛ پس از کسر تخفیف محاسبه می‌شود." required/>
         <div className="form-full line-items-heading"><strong>اقلام فاکتور</strong><button type="button" className="button button-small button-soft" onClick={()=>setLines(v=>[...v,newLine()])}><Plus size={15}/> افزودن ردیف</button></div>
         <div className="form-full invoice-inventory-hint">موجودی بر اساس انبار انتخاب‌شده و قیمت بر اساس سطح قیمت و واحد هر ردیف نمایش داده می‌شود. در صورت کمبود موجودی نیز می‌توانید پیش‌فاکتور ثبت کنید.</div>
         {lines.map((line,index)=><div className="invoice-line form-full" key={index}>
@@ -327,13 +352,16 @@ export default function InvoicesPage() {
           {lines.length>1&&<button type="button" className="icon-button danger-hover remove-line" onClick={()=>setLines(v=>v.filter((_,i)=>i!==index))}>×</button>}
         </div>)}
         <section className="form-full invoice-cart-summary">
-          <div className="invoice-cart-summary-heading"><strong>خلاصه سبد</strong><small>مبالغ بر اساس قیمت‌های انتخاب‌شده محاسبه شده‌اند؛ مالیات در محاسبه نهایی سرور اعمال می‌شود.</small></div>
+          <div className="invoice-cart-summary-heading"><strong>خلاصه سبد و محاسبه مالیات</strong><small>مالیات برای هر ردیف، پس از کسر تخفیف و با نرخ انتخاب‌شده محاسبه می‌شود.</small></div>
           <div className="invoice-cart-summary-grid">
             <div><span>جمع تعدادهای واردشده</span><strong>{formatNumber(cartSummary.quantity,3)}</strong><small>با واحدهای درج‌شده در هر ردیف</small></div>
             <div><span>تعداد ردیف کالا</span><strong>{formatNumber(lines.filter(line=>line.productId).length,0)}</strong></div>
             <div><span>مبلغ قبل از تخفیف</span><strong>{formatMoney(cartSummary.gross,cartSummary.currencyCode)}</strong></div>
             <div><span>تخفیف کل</span><strong className="invoice-summary-discount">{formatMoney(cartSummary.discount,cartSummary.currencyCode)}</strong></div>
-            <div className="invoice-summary-net"><span>جمع پس از تخفیف</span><strong>{formatMoney(cartSummary.net,cartSummary.currencyCode)}</strong><small>قبل از مالیات</small></div>
+            <div><span>مبلغ مشمول مالیات</span><strong>{formatMoney(cartSummary.net,cartSummary.currencyCode)}</strong><small>پس از کسر تخفیف</small></div>
+            <div><span>نرخ مالیات</span><strong>{cartSummary.taxRateValid?formatNumber(cartSummary.taxRateBps/100,2)+'٪':'نامعتبر'}</strong></div>
+            <div className="invoice-summary-tax"><span>مبلغ مالیات</span><strong>{formatMoney(cartSummary.tax,cartSummary.currencyCode)}</strong></div>
+            <div className="invoice-summary-total"><span>مبلغ نهایی با مالیات</span><strong>{formatMoney(cartSummary.total,cartSummary.currencyCode)}</strong></div>
           </div>
         </section>
         <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
@@ -401,7 +429,7 @@ export default function InvoicesPage() {
             <div className="invoice-document-totals">
               <div><span>جمع کالاها</span><strong>{formatMoney(invoiceDetails.subtotalMinor,invoiceDetails.currencyCode)}</strong></div>
               <div><span>تخفیف کل</span><strong>{formatMoney(invoiceDetails.discountMinor,invoiceDetails.currencyCode)}</strong></div>
-              <div><span>مالیات</span><strong>{formatMoney(invoiceDetails.taxMinor,invoiceDetails.currencyCode)}</strong></div>
+              <div><span>مالیات ({formatNumber((Number(invoiceDetails.taxRateBps??invoiceDetails.items?.[0]?.taxRateBps??0))/100,2)}٪)</span><strong>{formatMoney(invoiceDetails.taxMinor,invoiceDetails.currencyCode)}</strong></div>
               <div className="invoice-grand-total"><span>مبلغ نهایی</span><strong>{formatMoney(invoiceDetails.totalMinor,invoiceDetails.currencyCode)}</strong></div>
               <div><span>دریافتی</span><strong>{formatMoney(invoiceDetails.paidMinor,invoiceDetails.currencyCode)}</strong></div>
               <div><span>مانده قابل پرداخت</span><strong>{formatMoney(invoiceDetails.dueMinor,invoiceDetails.currencyCode)}</strong></div>
