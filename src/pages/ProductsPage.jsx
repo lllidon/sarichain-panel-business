@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Archive, Boxes, Plus, Tag } from 'lucide-react';
+import { Archive, Boxes, Pencil, Plus } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatMoney, getId, slugify } from '../lib/format';
 import PageHeader from '../components/PageHeader';
@@ -26,6 +26,7 @@ export default function ProductsPage() {
   const [units, setUnits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState('');
+  const [editingProduct, setEditingProduct] = useState(null);
   const [form, setForm] = useState(blankProduct);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
@@ -53,7 +54,19 @@ export default function ProductsPage() {
   const brandOptions = useMemo(() => brands.filter((b) => b.isActive !== false).map((b) => ({ value:getId(b), label:b.name })), [brands]);
 
   function update(name, value) { setForm((current) => ({ ...current, [name]: value })); }
-  function openProduct() { setForm(blankProduct); setModal('product'); setError(''); }
+  function openProduct(row) {
+    setEditingProduct(row || null);
+    if (!row) setForm(blankProduct);
+    else setForm({
+      ...blankProduct,
+      name:row.name||'',sku:row.sku||'',categoryId:getId(row.categoryId),brandId:getId(row.brandId),
+      baseUnitCode:row.baseUnitCode||'piece',secondaryUnitCode:row.secondaryUnitCode||'',
+      secondaryToBaseNumerator:String(row.secondaryToBaseNumerator||1),secondaryToBaseDenominator:String(row.secondaryToBaseDenominator||1),
+      purchasePriceMinor:String(row.purchasePriceMinor||0),retailPriceMinor:String(row.prices?.find(price=>price.tierCode==='retail')?.amountMinor??''),
+      description:row.description||'',imageUrl:row.imageUrl||'',
+    });
+    setModal('product');setError('');
+  }
   function openSimple(type) { setForm({ name:'', slug:'', parentId:'', description:'', code:'', dimension:'count', symbol:'' }); setModal(type); setError(''); }
 
   async function save(event) {
@@ -73,7 +86,8 @@ export default function ProductsPage() {
         }
         if (form.description) payload.description = form.description;
         if (form.imageUrl) payload.imageUrl = form.imageUrl;
-        await api.post('/catalog/products', payload);
+        if (editingProduct) await api.patch(`/catalog/products/${getId(editingProduct)}`, payload);
+        else await api.post('/catalog/products', payload);
       } else if (modal === 'category') {
         await api.post('/catalog/categories', { name:form.name, slug:form.slug || slugify(form.name), ...(form.parentId ? {parentId:form.parentId} : {}), ...(form.description ? {description:form.description} : {}) });
       } else if (modal === 'brand') {
@@ -81,7 +95,7 @@ export default function ProductsPage() {
       } else if (modal === 'unit') {
         await api.post('/units', { code:form.code, name:form.name, dimension:form.dimension, ...(form.symbol ? {symbol:form.symbol} : {}) });
       }
-      setModal(''); setSuccess('اطلاعات با موفقیت ثبت شد.'); await load();
+      setModal(''); setEditingProduct(null); setSuccess('اطلاعات با موفقیت ثبت شد.'); await load();
     } catch (err) { setError(err.message); }
     finally { setSaving(false); }
   }
@@ -107,7 +121,7 @@ export default function ProductsPage() {
       {key:'brand',label:'برند',render:(r)=>r.brandId?.name || '—'},
       {key:'unit',label:'واحد اصلی',render:(r)=>r.baseUnitCode || '—'},
       {key:'price',label:'قیمت خرده‌فروشی',render:(r)=>formatMoney(r.prices?.find((p)=>p.tierCode==='retail')?.amountMinor,r.currencyCode)},
-      {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<button className="icon-button danger-hover" onClick={()=>archive('product',r)} title="غیرفعال‌سازی"><Archive size={16}/></button>:'—'},
+      {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<div className="row-actions"><button className="icon-button" onClick={()=>openProduct(r)} title="ویرایش"><Pencil size={15}/></button><button className="icon-button danger-hover" onClick={()=>archive('product',r)} title="غیرفعال‌سازی"><Archive size={16}/></button></div>:'—'},
     ],
     categories: [
       {key:'name',label:'دسته‌بندی',render:(r)=><strong>{'— '.repeat(Math.max(0,Number(r.level||1)-1))}{r.name}</strong>},
@@ -139,7 +153,7 @@ export default function ProductsPage() {
     <SuccessBanner>{success}</SuccessBanner><ErrorBanner>{error}</ErrorBanner>
     <div className="tabs-bar">{tabs.map((item)=><button key={item.id} className={tab===item.id?'tab-active':''} onClick={()=>{setTab(item.id);setSearch('');}}>{item.label}<span>{item.id==='products'?products.length:item.id==='categories'?categories.length:item.id==='brands'?brands.length:units.length}</span></button>)}</div>
     <DataTable columns={columns[tab]} rows={tab==='products'?filteredProducts:tab==='categories'?categories:tab==='brands'?brands:units} loading={loading} search={tab==='products'?search:undefined} onSearch={setSearch} empty="هنوز اطلاعاتی در این بخش ثبت نشده است."/>
-    <Modal open={Boolean(modal)} onClose={()=>setModal('')} title={modal==='product'?'تعریف کالای جدید':modal==='category'?'تعریف دسته‌بندی':modal==='brand'?'تعریف برند':'تعریف واحد کالا'} description="اطلاعات را مطابق ساختار کاتالوگ کسب‌وکار وارد کنید." size="large">
+    <Modal open={Boolean(modal)} onClose={()=>setModal('')} title={modal==='product'?(editingProduct?'ویرایش کالا':'تعریف کالای جدید'):modal==='category'?'تعریف دسته‌بندی':modal==='brand'?'تعریف برند':'تعریف واحد کالا'} description="اطلاعات را مطابق ساختار کاتالوگ کسب‌وکار وارد کنید." size="large">
       <form className="form-layout" onSubmit={save}>
         {modal==='product'?<>
           <FormField label="نام کالا" name="name" value={form.name} onChange={(v)=>update('name',v)} required/>

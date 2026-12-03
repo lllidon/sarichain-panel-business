@@ -28,10 +28,10 @@ export default function DashboardPage() {
       if (!active) return;
       const [invoices, customers, balances, products] = results;
       setData({
-        invoices: invoices.status === 'fulfilled' ? (invoices.value.items || []) : [],
-        customers: customers.status === 'fulfilled' ? Number(customers.value.total || 0) : 0,
+        invoices: invoices.status === 'fulfilled' ? (invoices.value?.items || []) : [],
+        customers: customers.status === 'fulfilled' ? Number(customers.value?.total || 0) : 0,
         balances: balances.status === 'fulfilled' ? (balances.value || []) : [],
-        products: products.status === 'fulfilled' ? Number(products.value.total || 0) : 0,
+        products: products.status === 'fulfilled' ? Number(products.value?.total || 0) : 0,
       });
       const failures = results.filter((item) => item.status === 'rejected');
       if (failures.length === results.length) setError('دریافت اطلاعات داشبورد ناموفق بود. اتصال API و مجوزهای کاربر را بررسی کنید.');

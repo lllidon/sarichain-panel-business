@@ -63,7 +63,10 @@ export default function InventoryPage(){
 
   async function saveWarehouse(event){
     event.preventDefault();setSaving(true);setError('');
-    try{await api.post('/warehouses',warehouseForm);setModal('');setSuccess('انبار جدید ایجاد شد.');await load();}
+    try{
+      const payload=Object.fromEntries(Object.entries(warehouseForm).filter(([,value])=>value!==''));
+      await api.post('/warehouses',payload);setModal('');setSuccess('انبار جدید ایجاد شد.');await load();
+    }
     catch(err){setError(err.message);}
     finally{setSaving(false);}
   }
