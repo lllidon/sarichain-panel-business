@@ -33,6 +33,7 @@ export default function ProductsPage() {
   const [brands, setBrands] = useState([]);
   const [units, setUnits] = useState([]);
   const [attributes, setAttributes] = useState([]);
+  const [marketplaceSyncStates, setMarketplaceSyncStates] = useState([]);
   const [editingAttribute, setEditingAttribute] = useState(null);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState('');
@@ -50,14 +51,15 @@ export default function ProductsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [p,c,b,u,a] = await Promise.all([
+      const [p,c,b,u,a,s] = await Promise.all([
         api.get('/catalog/products?limit=100'),
         api.get('/catalog/categories?limit=100'),
         api.get('/catalog/brands?limit=100'),
         api.get('/units'),
         api.get('/catalog/attributes'),
+        api.get('/inventory/marketplace-sync/status'),
       ]);
-      setProducts(p.items || []); setCategories(c.items || []); setBrands(b.items || []); setUnits(u || []); setAttributes(a || []);
+      setProducts(p.items || []); setCategories(c.items || []); setBrands(b.items || []); setUnits(u || []); setAttributes(a || []); setMarketplaceSyncStates(s.items || []);
       setError('');
     } catch (err) { setError(err.message); }
     finally { setLoading(false); }
@@ -85,6 +87,7 @@ export default function ProductsPage() {
   }, [units, form.baseUnitCode]);
   const categoryOptions = useMemo(() => categories.filter((c) => c.isActive !== false).map((c) => ({ value:getId(c), label:`${c.code || '--'} · ${'— '.repeat(Math.max(0,Number(c.level || 1)-1))}${c.name}` })), [categories]);
   const brandOptions = useMemo(() => brands.filter((b) => b.isActive !== false).map((b) => ({ value:getId(b), label:b.name })), [brands]);
+  const marketplaceSyncMap = useMemo(() => new Map(marketplaceSyncStates.map(item => [String(item.productId || item._id), item])), [marketplaceSyncStates]);
 
   function update(name, value) { setForm((current) => ({ ...current, [name]: value })); }
   function updateBaseUnit(value) {
@@ -205,6 +208,7 @@ export default function ProductsPage() {
       {key:'attributes',label:'مشخصات',render:(r)=><div className="price-stack">{(r.attributes||[]).slice(0,3).map(item=><span key={item.code}>{item.name}: {String(item.value)}{item.unit?' '+item.unit:''}</span>)}{!r.attributes?.length&&<span className="muted-text">ثبت نشده</span>}</div>},
       {key:'unit',label:'واحد اصلی',render:(r)=>r.baseUnitCode || '—'},
       {key:'price',label:'سطوح قیمت',render:(r)=><div className="price-stack">{[['retail','خرده‌فروشی'],['wholesale','عمده‌فروشی'],['contract','قراردادی']].map(([code,label])=>{const price=r.prices?.find(item=>item.tierCode===code);return price?<span key={code}>{label}: {formatMoney(price.amountMinor,r.currencyCode)}</span>:null})}{!r.prices?.length&&<span className="muted-text">تعریف نشده</span>}</div>},
+      {key:'marketplace',label:'وضعیت سایت دهات',render:(r)=>{if(!r.coreProductId)return <span className="muted-text">محصول محلی</span>;const sync=marketplaceSyncMap.get(getId(r));if(!sync)return <span className="muted-text">در انتظار همگام‌سازی</span>;const labels={pending:'در حال انتشار',published:'منتشر شده',disabled:'غیرفعال',skipped:'نیازمند بررسی',failed:'خطای انتشار'};return <div className="price-stack"><span className="source-pill">{labels[sync.status]||sync.status}</span>{sync.reason&&<small title={sync.reason}>{sync.reason}</small>}</div>}},
       {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<div className="row-actions"><button className="icon-button" onClick={()=>openProduct(r)} title="ویرایش"><Pencil size={15}/></button><button className="icon-button danger-hover" onClick={()=>archive('product',r)} title="غیرفعال‌سازی"><Archive size={16}/></button></div>:'—'},
     ],
     categories: [
