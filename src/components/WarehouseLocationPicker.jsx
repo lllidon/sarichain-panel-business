@@ -5,7 +5,7 @@ import { MapPin, Search } from 'lucide-react';
 import { api } from '../lib/api';
 
 const iranCenter = { latitude: 32.5, longitude: 53.5, zoom: 5 };
-const normalize = value => String(value || '').trim().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\\s\\u200c]+/g, '');
+const normalize = value => String(value || '').trim().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\s\u200c]+/g, '');
 
 async function readAllCities(provinceCode) {
   const items = [];
