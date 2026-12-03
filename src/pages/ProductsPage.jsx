@@ -173,7 +173,7 @@ export default function ProductsPage() {
       } else if (modal === 'attribute') {
         const options=form.type==='select'?String(form.options||'').split(',').map(value=>value.trim()).filter(Boolean):[];
         if(form.type==='select'&&!options.length)throw new Error('برای ویژگی انتخابی حداقل یک گزینه وارد کنید.');
-        const payload={name:form.name,type:form.type,options,...(form.unit?{unit:form.unit}:{}),isRequired:Boolean(form.isRequired)};
+        const payload={name:form.name,type:form.type,options,unit:form.type==='number'?(form.unit||null):null,isRequired:Boolean(form.isRequired)};
         if(editingAttribute)await api.patch('/catalog/attributes/'+getId(editingAttribute),payload);
         else await api.post('/catalog/attributes',payload);
       }
@@ -202,6 +202,7 @@ export default function ProductsPage() {
       {key:'name',label:'نام کالا',render:(r)=><div className="person-cell"><span className="product-thumb"><Boxes size={17}/></span><div><strong>{r.name}</strong><small>{r.sku}</small></div></div>},
       {key:'category',label:'دسته‌بندی',render:(r)=>r.categoryId?.name || '—'},
       {key:'brand',label:'برند',render:(r)=>r.brandId?.name || '—'},
+      {key:'attributes',label:'مشخصات',render:(r)=><div className="price-stack">{(r.attributes||[]).slice(0,3).map(item=><span key={item.code}>{item.name}: {String(item.value)}{item.unit?' '+item.unit:''}</span>)}{!r.attributes?.length&&<span className="muted-text">ثبت نشده</span>}</div>},
       {key:'unit',label:'واحد اصلی',render:(r)=>r.baseUnitCode || '—'},
       {key:'price',label:'سطوح قیمت',render:(r)=><div className="price-stack">{[['retail','خرده‌فروشی'],['wholesale','عمده‌فروشی'],['contract','قراردادی']].map(([code,label])=>{const price=r.prices?.find(item=>item.tierCode===code);return price?<span key={code}>{label}: {formatMoney(price.amountMinor,r.currencyCode)}</span>:null})}{!r.prices?.length&&<span className="muted-text">تعریف نشده</span>}</div>},
       {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<div className="row-actions"><button className="icon-button" onClick={()=>openProduct(r)} title="ویرایش"><Pencil size={15}/></button><button className="icon-button danger-hover" onClick={()=>archive('product',r)} title="غیرفعال‌سازی"><Archive size={16}/></button></div>:'—'},
