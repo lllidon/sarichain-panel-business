@@ -17,7 +17,7 @@ const tabs = [
   { id: 'attributes', label: 'ویژگی‌ها' },
   { id: 'core', label: 'کاتالوگ دهات' },
 ];
-const blankProduct = { name:'', categoryId:'', brandId:'', baseUnitCode:'piece', secondaryUnitCode:'', secondaryToBaseNumerator:'1', secondaryToBaseDenominator:'1', purchasePriceMinor:'0', retailPriceMinor:'', wholesalePriceMinor:'', contractPriceMinor:'', description:'', imageUrl:'', attributes:{} };
+const blankProduct = { name:'', categoryId:'', brandId:'', baseUnitCode:'kg', secondaryUnitCode:'', secondaryToBaseNumerator:'1', secondaryToBaseDenominator:'1', purchasePriceMinor:'0', retailPriceMinor:'', wholesalePriceMinor:'', contractPriceMinor:'', description:'', imageUrl:'', attributes:{} };
 const attributeTypeLabels = { text:'متن', number:'عدد', select:'انتخابی', boolean:'بله / خیر' };
 const packageConvertibleDimensions = ['count', 'mass', 'volume', 'length', 'area'];
 const areUnitDimensionsCompatible = (baseDimension, secondaryDimension) =>
@@ -79,7 +79,11 @@ export default function ProductsPage() {
   }, [tab, coreType, coreSearch]);
   useEffect(() => { loadCore(); }, [loadCore]);
 
-  const unitOptions = useMemo(() => units.map((u) => ({ value:u.code, label:u.name + ' (' + u.code + ')' })), [units]);
+  const unitOptions = useMemo(() => {
+    const options = units.map((u) => ({ value:u.code, label:u.name + ' (' + u.code + ')' }));
+    if (!options.some((unit) => unit.value === 'kg')) options.unshift({ value:'kg', label:'کیلوگرم (kg)' });
+    return options;
+  }, [units]);
   const secondaryUnitOptions = useMemo(() => {
     const baseDimension = units.find((unit) => unit.code === form.baseUnitCode)?.dimension;
     return units
@@ -111,7 +115,7 @@ export default function ProductsPage() {
       ...blankProduct,
       name:row.name||'',categoryId:getId(row.categoryId),brandId:getId(row.brandId),
       attributes:(row.attributes||[]).reduce((values,item)=>({...values,[item.code]:item.value}),{}),
-      baseUnitCode:row.baseUnitCode||'piece',secondaryUnitCode:row.secondaryUnitCode||'',
+      baseUnitCode:row.baseUnitCode||'kg',secondaryUnitCode:row.secondaryUnitCode||'',
       secondaryToBaseNumerator:String(row.secondaryToBaseNumerator||1),secondaryToBaseDenominator:String(row.secondaryToBaseDenominator||1),
       purchasePriceMinor:String(row.purchasePriceMinor||0),
       retailPriceMinor:String(row.prices?.find(price=>price.tierCode==='retail')?.amountMinor??''),
@@ -147,7 +151,7 @@ export default function ProductsPage() {
         }).filter(Boolean);
         const payload = {
           name: form.name, categoryId: form.categoryId, attributes:productAttributes,
-          baseUnitCode: form.baseUnitCode, purchasePriceMinor: Number(form.purchasePriceMinor || 0),
+          baseUnitCode: form.baseUnitCode || 'kg', purchasePriceMinor: Number(form.purchasePriceMinor || 0),
           prices: [
             ['retail',form.retailPriceMinor],
             ['wholesale',form.wholesalePriceMinor],
@@ -207,7 +211,7 @@ export default function ProductsPage() {
       {key:'category',label:'دسته‌بندی',render:(r)=>r.categoryId?.name || '—'},
       {key:'brand',label:'برند',render:(r)=>r.brandId?.name || '—'},
       {key:'attributes',label:'مشخصات',render:(r)=><div className="price-stack">{(r.attributes||[]).slice(0,3).map(item=><span key={item.code}>{item.name}: {String(item.value)}{item.unit?' '+item.unit:''}</span>)}{!r.attributes?.length&&<span className="muted-text">ثبت نشده</span>}</div>},
-      {key:'unit',label:'واحد اصلی',render:(r)=>r.baseUnitCode || '—'},
+      {key:'unit',label:'واحد اصلی',render:(r)=>r.baseUnitCode || 'kg'},
       {key:'price',label:'سطوح قیمت',render:(r)=><div className="price-stack">{[['retail','خرده‌فروشی'],['wholesale','عمده‌فروشی'],['contract','قراردادی']].map(([code,label])=>{const price=r.prices?.find(item=>item.tierCode===code);return price?<span key={code}>{label}: {formatMoney(price.amountMinor,r.currencyCode)}</span>:null})}{!r.prices?.length&&<span className="muted-text">تعریف نشده</span>}</div>},
       {key:'marketplace',label:'وضعیت سایت دهات',render:(r)=>{if(!r.coreProductId)return <span className="muted-text">محصول محلی</span>;const sync=marketplaceSyncMap.get(getId(r));if(!sync)return <span className="muted-text">در انتظار همگام‌سازی</span>;const labels={pending:'در حال انتشار',published:'منتشر شده',disabled:'غیرفعال',skipped:'نیازمند بررسی',failed:'خطای انتشار'};return <div className="price-stack"><span className="source-pill">{labels[sync.status]||sync.status}</span>{sync.reason&&<small title={sync.reason}>{sync.reason}</small>}</div>}},
       {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<div className="row-actions"><button className="icon-button" onClick={()=>openProduct(r)} title="ویرایش"><Pencil size={15}/></button><button className="icon-button danger-hover" onClick={()=>archive('product',r)} title="غیرفعال‌سازی"><Archive size={16}/></button></div>:'—'},
@@ -289,7 +293,7 @@ export default function ProductsPage() {
           <div className="form-full product-code-field"><label className="form-field" htmlFor="productSku"><span>شناسه محصول (خودکار و غیرقابل تغییر)</span><input id="productSku" value={editingProduct?.sku||'پس از ثبت محصول تولید می‌شود'} disabled readOnly/><small>کد دو رقمی دسته‌بندی + شمارنده چهار رقمی؛ نمونه: 050001</small></label></div>
           <FormField label="دسته‌بندی" name="categoryId" value={form.categoryId} onChange={(v)=>update('categoryId',v)} options={categoryOptions} required/>
           <FormField label="برند" name="brandId" value={form.brandId} onChange={(v)=>update('brandId',v)} options={brandOptions}/>
-          <FormField label="واحد اصلی" name="baseUnitCode" value={form.baseUnitCode} onChange={updateBaseUnit} options={unitOptions} required/>
+          <FormField label="واحد اصلی" name="baseUnitCode" value={form.baseUnitCode || 'kg'} onChange={updateBaseUnit} options={unitOptions}/>
           <FormField label="واحد دوم" name="secondaryUnitCode" value={form.secondaryUnitCode} onChange={(v)=>update('secondaryUnitCode',v)} options={secondaryUnitOptions}/>
           {form.secondaryUnitCode && <><FormField label="صورت نسبت تبدیل" name="secondaryToBaseNumerator" type="number" min="1" value={form.secondaryToBaseNumerator} onChange={(v)=>update('secondaryToBaseNumerator',v)}/><FormField label="مخرج نسبت تبدیل" name="secondaryToBaseDenominator" type="number" min="1" value={form.secondaryToBaseDenominator} onChange={(v)=>update('secondaryToBaseDenominator',v)}/></>}
           <FormField label="قیمت خرید (ریال)" name="purchasePriceMinor" type="number" min="0" value={form.purchasePriceMinor} onChange={(v)=>update('purchasePriceMinor',v)}/>
