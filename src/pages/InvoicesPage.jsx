@@ -149,8 +149,6 @@ export default function InvoicesPage() {
   }
   function renderQuantityStock(line){
     if(!line.productId)return null;
-    const product=products.find(p=>getId(p)===line.productId);
-    if(!product)return null;
     const stock=lineStock(line);
     const unitName=units.find(unit=>unit.code===line.unitCode)?.name||line.unitCode||'';
     const hasAccess=can('inventory.read')&&Boolean(warehouseId);
@@ -162,20 +160,25 @@ export default function InvoicesPage() {
     >({value})</small>;
   }
 
+  function renderUnitConversion(line){
+    if(!line.productId||!line.unitCode)return null;
+    const product=products.find(p=>getId(p)===line.productId);
+    if(!product)return null;
+    const factor=unitFactor(product,line.unitCode);
+    if(line.unitCode===product.baseUnitCode)return 'واحد پایه';
+    if(!(factor>0))return '—';
+    const unitName=units.find(unit=>unit.code===line.unitCode)?.name||line.unitCode;
+    const baseUnitName=units.find(unit=>unit.code===product.baseUnitCode)?.name||product.baseUnitCode;
+    return `۱ ${unitName} = ${formatNumber(factor,6)} ${baseUnitName}`;
+  }
+
   function renderLineInsights(line){
     if(!line.productId)return null;
     const product=products.find(p=>getId(p)===line.productId);
     if(!product)return null;
     const price=lineUnitPrice(line);
-    const unitName=units.find(unit=>unit.code===line.unitCode)?.name||line.unitCode||'—';
-    const baseUnitName=units.find(unit=>unit.code===product.baseUnitCode)?.name||product.baseUnitCode;
-    const factor=unitFactor(product,line.unitCode);
     const currencyCode=product.currencyCode||'IRR';
     return <div className="invoice-line-compact-meta">
-      <span className="invoice-line-conversion">
-        <small>تبدیل واحد</small>
-        <strong>{line.unitCode===product.baseUnitCode?'واحد پایه':factor>0?`۱ ${unitName} = ${formatNumber(factor,6)} ${baseUnitName}`:'—'}</strong>
-      </span>
       <span className="invoice-line-unit-price">
         <small>قیمت واحد</small>
         <strong>{price===null?'تعریف نشده':formatMoney(price,currencyCode)}</strong>
@@ -321,11 +324,8 @@ export default function InvoicesPage() {
         {lines.map((line,index)=><div className="invoice-line form-full" key={index}>
           <div className="line-number">{index+1}</div>
           <FormField label="کالا" name={`product-${index}`} value={line.productId} onChange={v=>updateLine(index,'productId',v)} options={productOptions} required/>
-          <div className="invoice-quantity-wrap">
-            <FormField label="تعداد" name={`quantity-${index}`} type="number" min="1" max="1000000000" step="1" value={line.quantity} onChange={v=>updateIntegerLine(index,'quantity',v)} required/>
-            {renderQuantityStock(line)}
-          </div>
-          <FormField label="واحد" name={`unit-${index}`} value={line.unitCode} onChange={v=>updateLine(index,'unitCode',v)} options={unitsForLine(line)} required/>
+          <FormField label="تعداد" name={`quantity-${index}`} type="number" min="1" max="1000000000" step="1" value={line.quantity} onChange={v=>updateIntegerLine(index,'quantity',v)} required labelAccessory={renderQuantityStock(line)}/>
+          <FormField label="واحد" name={`unit-${index}`} value={line.unitCode} onChange={v=>updateLine(index,'unitCode',v)} options={unitsForLine(line)} required labelAccessory={renderUnitConversion(line)}/>
           <FormField label="سطح قیمت" name={`tier-${index}`} value={line.priceTierCode} onChange={v=>updateLine(index,'priceTierCode',v)} options={tierOptionsForLine(line)}/>
           <FormField label="تخفیف (ریال)" name={`discount-${index}`} type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" value={line.discountMinor} onChange={v=>updateIntegerLine(index,'discountMinor',v)}/>
           {renderLineInsights(line)}
