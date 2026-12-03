@@ -291,7 +291,14 @@ export default function ProductsPage() {
       if(coreType==='brands')await api.post(`/catalog/brands/import-core/${id}`,{});
       setSuccess(coreType==='products'?'محصول همراه با دسته‌بندی و در صورت وجود، برند مرتبط وارد شد؛ قیمت‌های کسب‌وکار را در بخش کالاها تعیین کنید.':'رکورد از کاتالوگ دهات وارد شد.');
       await load();await loadCore();
-    }catch(err){setError(err.message);}
+    }catch(err){
+      if(coreType==='products'&&String(err.message||'').includes('دسته')){
+        setCoreProductForCategory(row);
+        setCoreCategoryOverride('');
+        setModal('core-category');
+        setError('');
+      }else setError(err.message);
+    }
     finally{setSaving(false);}
   }
 
