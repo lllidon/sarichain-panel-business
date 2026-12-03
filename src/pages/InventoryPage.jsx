@@ -120,7 +120,7 @@ export default function InventoryPage(){
     <button className="button button-ghost" onClick={()=>openOperation('adjustment')}>اصلاح موجودی</button>
     <button className="button button-ghost" onClick={()=>openOperation('transfer')}><ArrowLeftRight size={16}/> انتقال</button>
     <button className="button button-ghost" onClick={syncMarketplace} disabled={syncingMarketplace}>
-      <RefreshCw size={16} className={syncingMarketplace?'spin':''}/> {syncingMarketplace?'در حال همگام‌سازی...':'همگام‌سازی با دهات'}
+      <RefreshCw size={16} /> {syncingMarketplace?'در حال همگام‌سازی...':'همگام‌سازی با دهات'}
     </button>
   </div>:null;
 
