@@ -533,3 +533,32 @@ svg{flex-shrink:0}
   .product-attributes-grid{grid-template-columns:1fr}
   .settings-panel{padding:13px}
 }
+
+
+/* Compact invoice tax control beside warehouse selection */
+.invoice-create-form{
+  grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) minmax(86px,.55fr);
+  align-items:start;
+}
+.invoice-tax-field{
+  width:100%;
+  max-width:118px;
+  justify-self:start;
+}
+.invoice-tax-field .form-field{gap:5px}
+.invoice-tax-field .form-field>span{font-size:9px}
+.invoice-tax-field .form-field input{
+  height:35px;
+  min-height:35px;
+  padding:6px 8px;
+  font-size:10px;
+}
+.invoice-cart-summary-heading small{display:none}
+@media(max-width:560px){
+  .invoice-create-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .invoice-tax-field{grid-column:1/-1;max-width:118px}
+}
+@media(max-width:380px){
+  .invoice-create-form{grid-template-columns:1fr}
+  .invoice-tax-field{grid-column:1;max-width:118px}
+}
