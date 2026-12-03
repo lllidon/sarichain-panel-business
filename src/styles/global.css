@@ -366,3 +366,24 @@ svg{flex-shrink:0}
   .invoice-document-table tr{break-inside:avoid;page-break-inside:avoid}
   .invoice-document-table th,.invoice-document-table td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+
+/* Live inventory and price summary in invoice line editor */
+.invoice-inventory-hint{font-size:9px;color:#87938a;line-height:1.9;margin-top:-5px}
+.invoice-line-insights{grid-column:2/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px 12px;border:1px solid #e8eee9;border-radius:9px;background:#f8fbf8;min-width:0}
+.invoice-line-metric{display:flex;flex-direction:column;gap:5px;min-width:0}
+.invoice-line-metric span{font-size:9px;color:#87938a}
+.invoice-line-metric strong{font-size:10px;color:#2d6845;line-height:1.7;overflow-wrap:anywhere}
+.invoice-line-metric small{font-size:8px;color:#8b978e}
+.invoice-line-insights-warning{border-color:#f0dfc8;background:#fffbf5}
+.invoice-line-insights-warning .invoice-line-metric:first-child strong{color:#a76c2c}
+.invoice-line-error{color:#b85a52!important}
+.invoice-line-warning-text{color:#a76c2c;line-height:1.8}
+.invoice-line-wide{grid-column:1/-1}
+@media(max-width:820px){
+  .invoice-line-insights{grid-column:1/-1}
+}
+@media(max-width:560px){
+  .invoice-line-insights{grid-template-columns:1fr 1fr;gap:9px}
+  .invoice-line-insights .invoice-line-metric:last-of-type{grid-column:1/-1}
+}
