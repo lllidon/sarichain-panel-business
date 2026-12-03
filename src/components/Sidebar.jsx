@@ -13,7 +13,7 @@ const groups = [
       { to: '/', label: 'نمای کلی', icon: LayoutDashboard },
       { to: '/customers', label: 'مشتریان', icon: Users, permission: 'customers.read' },
       { to: '/products', label: 'کالا و خدمات', icon: Package, permission: 'catalog.read' },
-      { to: '/invoices', label: 'فاکتورها و فروش', icon: ReceiptText, permission: 'invoices.read' },
+      { to: '/invoices', label: 'فاکتورها', icon: ReceiptText, permissionAny: ['invoices.read', 'procurement.manage'] },
     ],
   },
   {
@@ -43,7 +43,7 @@ export default function Sidebar({ open, onNavigate }) {
       </div>
       <nav className="side-nav">
         {groups.map((group) => {
-          const links = group.links.filter((link) => !link.permission || can(link.permission));
+          const links = group.links.filter((link) => (!link.permission || can(link.permission)) && (!link.permissionAny || link.permissionAny.some(permission => can(permission))));
           if (!links.length) return null;
           return <div className="nav-group" key={group.label}>
             <div className="nav-label">{group.label}</div>
