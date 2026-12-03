@@ -9,6 +9,7 @@ export default function LoginPage() {
   const { login, lookupBusiness } = useAuth();
   const [mode, setMode] = useState('password');
   const [businessIdentifier, setBusinessIdentifier] = useState('');
+  const [businessCode, setBusinessCode] = useState('');
   const [businessLookup, setBusinessLookup] = useState(null);
   const [businessLookupError, setBusinessLookupError] = useState('');
   const [lookupLoading, setLookupLoading] = useState(false);
@@ -27,6 +28,7 @@ export default function LoginPage() {
       const resolved = {
         identifier: value,
         businessId: result.businessId,
+        businessCode: result.businessCode,
         name: result.business?.name || 'کسب‌وکار دهات',
       };
       setBusinessLookup(resolved);
@@ -53,17 +55,20 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       let selectedBusinessId;
+      let selectedBusinessCode = businessCode.trim().toUpperCase();
       if (mode === 'password') {
         const resolved = businessLookup?.identifier === businessIdentifier.trim()
           ? businessLookup
           : await resolveBusiness(businessIdentifier);
-        if (!resolved?.businessId) throw new Error('ابتدا شناسه یا نام کسب‌وکار را بررسی کنید.');
+        if (!resolved?.businessId) throw new Error('ابتدا کد یا شناسه کسب‌وکار را بررسی کنید.');
         selectedBusinessId = resolved.businessId;
+        selectedBusinessCode = resolved.businessCode || '';
       }
 
       await login({
         mode,
         businessId: selectedBusinessId,
+        businessCode: selectedBusinessCode,
         username,
         password,
       });
@@ -92,9 +97,9 @@ export default function LoginPage() {
           <button type="button" className={mode === 'core' ? 'selected' : ''} onClick={() => changeMode('core')}>ورود با دهات</button>
         </div>
         <form className="login-form" onSubmit={handleSubmit}>
-          {mode === 'password' && <>
+          {mode === 'password' && (
             <label className="form-field">
-              <span>شناسه یا نام کسب‌وکار</span>
+              <span>کد سه‌حرفی کسب‌وکار یا شناسه قدیمی</span>
               <div className="input-with-icon">
                 <Building2 size={17} />
                 <input
@@ -105,7 +110,7 @@ export default function LoginPage() {
                     setBusinessLookupError('');
                   }}
                   onBlur={handleBusinessBlur}
-                  placeholder="شناسه ۲۴ کاراکتری یا نام کسب‌وکار"
+                  placeholder="مثلاً DKM"
                   autoComplete="organization"
                   required
                   minLength={2}
@@ -114,13 +119,19 @@ export default function LoginPage() {
               </div>
               {lookupLoading && <small className="business-lookup-pending">در حال شناسایی کسب‌وکار...</small>}
               {businessLookup?.identifier === businessIdentifier.trim() && !lookupLoading && (
-                <div className="business-lookup-result"><CheckCircle2 size={15} /><span>کسب‌وکار شناسایی شد: <strong>{businessLookup.name}</strong></span></div>
+                <div className="business-lookup-result"><CheckCircle2 size={15} /><span>کسب‌وکار شناسایی شد: <strong>{businessLookup.name}</strong>{businessLookup.businessCode ? ' · ' + businessLookup.businessCode : ''}</span></div>
               )}
               {businessLookupError && !lookupLoading && <small className="business-lookup-error">{businessLookupError}</small>}
             </label>
-          </>}
+          )}
           {mode === 'core' && (
-            <div className="login-hint"><ShieldCheck size={17} /><span>با اطلاعات حساب دهات وارد شوید. توکن دسترسی به‌صورت خودکار و امن از سرور دریافت می‌شود.</span></div>
+            <>
+              <div className="login-hint"><ShieldCheck size={17} /><span>با اطلاعات حساب دهات وارد شوید. اگر مالک چند کسب‌وکار هستید، کد کسب‌وکار موردنظر را هم وارد کنید.</span></div>
+              <label className="form-field">
+                <span>کد کسب‌وکار (در صورت داشتن چند کسب‌وکار)</span>
+                <input value={businessCode} onChange={(event) => setBusinessCode(event.target.value.toUpperCase())} placeholder="مثلاً DKM" maxLength={3} />
+              </label>
+            </>
           )}
           <label className="form-field">
             <span>نام کاربری{mode === 'core' ? ' / شماره موبایل دهات' : ''}</span>

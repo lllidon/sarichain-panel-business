@@ -9,6 +9,7 @@ import InvoicesPage from './pages/InvoicesPage';
 import InventoryPage from './pages/InventoryPage';
 import AccountingPage from './pages/AccountingPage';
 import UsersPage from './pages/UsersPage';
+import RolesPage from './pages/RolesPage';
 import SettingsPage from './pages/SettingsPage';
 import NotFoundPage from './pages/NotFoundPage';
 
@@ -33,7 +34,8 @@ export default function App() {
         <Route path="inventory" element={<Protected permission="inventory.read"><InventoryPage /></Protected>} />
         <Route path="accounting" element={<Protected permission="accounting.read"><AccountingPage /></Protected>} />
         <Route path="users" element={<Protected permission="users.manage"><UsersPage /></Protected>} />
-        <Route path="settings" element={<Protected permission="users.manage"><SettingsPage /></Protected>} />
+        <Route path="roles" element={<Protected permission="roles.manage"><RolesPage /></Protected>} />
+        <Route path="settings" element={<Protected permission="settings.manage"><SettingsPage /></Protected>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
