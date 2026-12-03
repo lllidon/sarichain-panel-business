@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Package, ReceiptText, Warehouse,
-  BookOpen, UserRoundCog, Leaf, ChevronLeft,
+  BookOpen, UserRoundCog, Leaf, ChevronLeft, Settings,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { roleLabel } from '../lib/format';
@@ -22,6 +22,7 @@ const groups = [
       { to: '/inventory', label: 'انبار و موجودی', icon: Warehouse, permission: 'inventory.read' },
       { to: '/accounting', label: 'حسابداری', icon: BookOpen, permission: 'accounting.read' },
       { to: '/users', label: 'کاربران', icon: UserRoundCog, permission: 'users.manage' },
+      { to: '/settings', label: 'تنظیمات کسب‌وکار', icon: Settings, permission: 'users.manage' },
     ],
   },
 ];
