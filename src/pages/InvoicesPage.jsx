@@ -64,6 +64,12 @@ export default function InvoicesPage() {
     }));
   }
 
+  function unitsForLine(line){
+    const product=products.find(p=>getId(p)===line.productId);
+    const codes=[product?.baseUnitCode,product?.secondaryUnitCode].filter(Boolean);
+    return units.filter(unit=>codes.includes(unit.code)).map(unit=>({value:unit.code,label:unit.name}));
+  }
+
   async function createInvoice(event){
     event.preventDefault();setSaving(true);setError('');
     try{
@@ -73,6 +79,7 @@ export default function InvoicesPage() {
       const cartId=getId(cart);
       if(!cartId)throw new Error('سبد خرید از سرور دریافت نشد.');
       const current=await api.get(`/carts/${cartId}`);
+      if(String(current.warehouseId)!==String(warehouseId))throw new Error('سبد باز این مشتری به انبار دیگری متصل است؛ ابتدا آن سبد را تعیین تکلیف کنید.');
       if((current.items||[]).length && !window.confirm(`این مشتری یک سبد باز با ${current.items.length} ردیف دارد. ردیف‌های قبلی نیز به فاکتور اضافه می‌شوند. ادامه می‌دهید؟`))return;
       for(const line of lines){
         if(!line.productId)throw new Error('کالای تمام ردیف‌ها را انتخاب کنید.');
@@ -142,7 +149,7 @@ export default function InvoicesPage() {
           <div className="line-number">{index+1}</div>
           <FormField label="کالا" name={`product-${index}`} value={line.productId} onChange={v=>updateLine(index,'productId',v)} options={productOptions} required/>
           <FormField label="تعداد" name={`quantity-${index}`} type="number" min="0.000001" step="0.000001" value={line.quantity} onChange={v=>updateLine(index,'quantity',v)} required/>
-          <FormField label="واحد" name={`unit-${index}`} value={line.unitCode} onChange={v=>updateLine(index,'unitCode',v)} options={unitOptions} required/>
+          <FormField label="واحد" name={`unit-${index}`} value={line.unitCode} onChange={v=>updateLine(index,'unitCode',v)} options={unitsForLine(line)} required/>
           <FormField label="سطح قیمت" name={`tier-${index}`} value={line.priceTierCode} onChange={v=>updateLine(index,'priceTierCode',v)} options={[{value:'retail',label:'خرده‌فروشی'},{value:'wholesale',label:'عمده‌فروشی'},{value:'contract',label:'قراردادی'}]}/>
           <FormField label="تخفیف (ریال)" name={`discount-${index}`} type="number" min="0" value={line.discountMinor} onChange={v=>updateLine(index,'discountMinor',v)}/>
           {lines.length>1&&<button type="button" className="icon-button danger-hover remove-line" onClick={()=>setLines(v=>v.filter((_,i)=>i!==index))}>×</button>}

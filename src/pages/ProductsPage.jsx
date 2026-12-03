@@ -79,13 +79,16 @@ export default function ProductsPage() {
           prices: form.retailPriceMinor !== '' ? [{ tierCode:'retail', amountMinor:Number(form.retailPriceMinor) }] : [],
         };
         if (form.brandId) payload.brandId = form.brandId;
+        else if (editingProduct) payload.brandId = null;
         if (form.secondaryUnitCode) {
           payload.secondaryUnitCode = form.secondaryUnitCode;
           payload.secondaryToBaseNumerator = Number(form.secondaryToBaseNumerator);
           payload.secondaryToBaseDenominator = Number(form.secondaryToBaseDenominator);
-        }
+        } else if (editingProduct) payload.secondaryUnitCode = null;
         if (form.description) payload.description = form.description;
+        else if (editingProduct) payload.description = null;
         if (form.imageUrl) payload.imageUrl = form.imageUrl;
+        else if (editingProduct) payload.imageUrl = null;
         if (editingProduct) await api.patch(`/catalog/products/${getId(editingProduct)}`, payload);
         else await api.post('/catalog/products', payload);
       } else if (modal === 'category') {
