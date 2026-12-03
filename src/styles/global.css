@@ -799,3 +799,27 @@ svg{flex-shrink:0}
   .purchase-invoice-summary .invoice-cart-summary-grid{grid-template-columns:1fr 1fr}
   .invoice-kind-tabs button{padding-inline:10px}
 }
+
+
+/* Warehouse location selection and interactive map */
+.warehouse-location-picker{display:grid;gap:13px;min-width:0}
+.warehouse-location-selects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.warehouse-city-search>span{display:flex;align-items:center;gap:6px}
+.warehouse-map-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:3px}
+.warehouse-map-heading>div{display:flex;align-items:center;gap:7px;color:var(--green-dark);font-size:11px}
+.warehouse-map-heading>span{font-size:9px;color:var(--muted)}
+.warehouse-map-canvas{height:320px;width:100%;overflow:hidden;border:1px solid #dfe8e0;border-radius:12px;background:#edf2ed;direction:ltr;z-index:0}
+.warehouse-map-canvas .leaflet-container{height:100%;width:100%;font-family:Tahoma,Arial,sans-serif;z-index:0}
+.warehouse-map-canvas .leaflet-control-attribution{font-size:8px}
+.warehouse-map-marker{background:transparent;border:0}
+.warehouse-map-marker span{display:block;width:22px;height:22px;border:3px solid #fff;border-radius:50% 50% 50% 0;background:var(--green);transform:rotate(-45deg);box-shadow:0 2px 8px rgba(20,50,30,.35)}
+.warehouse-map-help{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:9px;line-height:1.8}
+.warehouse-map-help strong{font-family:Arial,sans-serif;color:var(--green-dark);font-size:10px;letter-spacing:.2px}
+.warehouse-location-error{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#a94f49;background:#fff3f1;border:1px solid #f5dedb;border-radius:8px;padding:9px 11px;font-size:10px}
+.warehouse-location-error button{border:0;background:transparent;color:#9c4a43;font-weight:800;text-decoration:underline}
+.warehouse-location-note{margin:0;color:#8a7854;background:#fffaf0;border:1px solid #f1e7cf;border-radius:8px;padding:8px 10px;font-size:9px;line-height:1.8}
+@media(max-width:560px){
+  .warehouse-location-selects{grid-template-columns:1fr}
+  .warehouse-map-canvas{height:260px}
+  .warehouse-map-heading{align-items:flex-start;flex-direction:column}
+}
