@@ -57,7 +57,7 @@ export default function ProductsPage() {
         api.get('/catalog/brands?limit=100'),
         api.get('/units'),
         api.get('/catalog/attributes'),
-        api.get('/inventory/marketplace-sync/status'),
+        api.get('/inventory/marketplace-sync/status').catch(() => ({ items: [] })),
       ]);
       setProducts(p.items || []); setCategories(c.items || []); setBrands(b.items || []); setUnits(u || []); setAttributes(a || []); setMarketplaceSyncStates(s.items || []);
       setError('');
