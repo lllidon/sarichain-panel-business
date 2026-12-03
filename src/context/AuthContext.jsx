@@ -44,12 +44,13 @@ export function AuthProvider({ children }) {
     return () => { active = false; };
   }, []);
 
-  const login = useCallback(async ({ mode, businessId, username, password, coreToken }) => {
+  const lookupBusiness = useCallback(async (identifier) => {
+    return api.post('/auth/business-lookup', { identifier: identifier.trim() }, { auth: false });
+  }, []);
+
+  const login = useCallback(async ({ mode, businessId, username, password }) => {
     const session = mode === 'core'
-      ? await api.post('/auth/core-session', {}, {
-          auth: false,
-          headers: { Authorization: `Bearer ${coreToken.trim()}` },
-        })
+      ? await api.post('/auth/core-session', { username: username.trim(), password }, { auth: false })
       : await api.post('/auth/login', { businessId: businessId.trim(), username: username.trim(), password }, { auth: false });
     await acceptSession(session);
     return session;
@@ -72,8 +73,8 @@ export function AuthProvider({ children }) {
   }, [user]);
 
   const value = useMemo(() => ({
-    user, business, loading, login, logout, can, setUser,
-  }), [user, business, loading, login, logout, can]);
+    user, business, loading, login, lookupBusiness, logout, can, setUser,
+  }), [user, business, loading, login, lookupBusiness, logout, can]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
