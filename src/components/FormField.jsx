@@ -1,4 +1,4 @@
-export default function FormField({ label, name, value, onChange, type = 'text', placeholder, required = false, options, hint, min, max, step, disabled }) {
+export default function FormField({ label, name, value, onChange, type = 'text', placeholder, required = false, options, hint, min, max, step, disabled, labelAccessory }) {
   const common = {
     id: name, name, value: value ?? '', required, disabled,
     onChange: (event) => onChange?.(event.target.value),
@@ -6,7 +6,12 @@ export default function FormField({ label, name, value, onChange, type = 'text',
   };
   return (
     <label className="form-field" htmlFor={name}>
-      <span>{label}{required && <i> *</i>}</span>
+      {labelAccessory
+        ? <div className="form-field-label-row">
+            <span>{label}{required && <i> *</i>}</span>
+            <span className="form-field-label-accessory">{labelAccessory}</span>
+          </div>
+        : <span>{label}{required && <i> *</i>}</span>}
       {options
         ? <select {...common}><option value="">انتخاب کنید</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
         : type === 'textarea'
