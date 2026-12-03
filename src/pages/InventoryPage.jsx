@@ -67,11 +67,11 @@ export default function InventoryPage(){
     try{
       const result=await api.post('/inventory/marketplace-sync',{});
       setSuccess(
-        `همگام‌سازی دهات انجام شد: ${result.published||0} محصول منتشر، ${result.disabled||0} مورد غیرفعال و ${result.skipped||0} مورد رد شد.`
+        `همگام‌سازی دهات انجام شد: ${result.published||0} محصول منتشر، ${result.disabled||0} مورد غیرفعال و ${result.skipped||0} مورد نیازمند تکمیل است.`
       );
-      const failures=(result.items||[]).filter(item=>item.status==='failed');
-      if(failures.length){
-        setError(failures.slice(0,4).map(item=>item.name+': '+item.message).join('؛ '));
+      const notices=(result.items||[]).filter(item=>item.status==='failed'||item.status==='skipped');
+      if(notices.length){
+        setError(notices.slice(0,4).map(item=>item.name+': '+(item.message||item.reason||'نیازمند بررسی')).join('؛ '));
       }
     }catch(err){setError(err.message||'همگام‌سازی با دهات ناموفق بود.');}
     finally{setSyncingMarketplace(false);}
