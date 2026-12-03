@@ -562,3 +562,118 @@ svg{flex-shrink:0}
   .invoice-create-form{grid-template-columns:1fr}
   .invoice-tax-field{grid-column:1;max-width:118px}
 }
+
+
+/* Remembered business selector on the login screen */
+.business-selector-field{gap:9px}
+.business-selected-card{
+  display:flex;
+  align-items:center;
+  gap:11px;
+  min-width:0;
+  padding:12px;
+  border:1px solid #dcebe0;
+  border-radius:12px;
+  background:linear-gradient(135deg,#fff 0%,#f6fbf7 100%);
+  box-shadow:0 5px 16px rgba(34,91,54,.045);
+}
+.business-selected-icon{
+  width:40px;
+  height:40px;
+  flex:0 0 40px;
+  display:grid;
+  place-items:center;
+  border-radius:11px;
+  background:#e9f4ec;
+  color:#28764a;
+}
+.business-selected-content{
+  display:grid;
+  gap:4px;
+  min-width:0;
+  flex:1;
+}
+.business-selected-content>small{
+  color:#87958a;
+  font-size:9px;
+  line-height:1.5;
+}
+.business-selected-content>strong{
+  color:#263d2e;
+  font-size:12px;
+  font-weight:800;
+  line-height:1.7;
+  overflow-wrap:anywhere;
+}
+.business-selected-identifier{
+  color:#7a897e;
+  font-size:9px;
+  line-height:1.5;
+}
+.business-selected-identifier bdi{
+  color:#496454;
+  font-weight:700;
+  letter-spacing:.35px;
+}
+.business-selected-status{
+  display:flex;
+  align-items:center;
+  gap:5px;
+  color:#27804b;
+  font-size:9px;
+  line-height:1.6;
+}
+.business-edit-button{
+  min-width:39px;
+  min-height:38px;
+  flex:0 0 auto;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  padding:0 9px;
+  border:1px solid #e0ebe2;
+  border-radius:9px;
+  background:#fff;
+  color:#477357;
+  font:inherit;
+  font-size:9px;
+  font-weight:700;
+  transition:background .16s ease,border-color .16s ease,color .16s ease;
+}
+.business-edit-button:hover{
+  border-color:#bcd8c4;
+  background:#edf7ef;
+  color:#1e6a3d;
+}
+.business-edit-button:focus-visible,
+.business-selector-actions .button:focus-visible{
+  outline:3px solid rgba(46,132,81,.2);
+  outline-offset:2px;
+}
+.business-selector-actions{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:7px;
+}
+.business-selector-actions .button{
+  min-height:32px;
+}
+.business-selector-actions .button svg{flex-shrink:0}
+.business-selected-loading{
+  min-height:62px;
+  justify-content:center;
+  color:#718077;
+  font-size:10px;
+}
+.business-selected-loading .spinner{margin:0}
+.business-current-selection{
+  color:#78877d!important;
+  line-height:1.8;
+}
+@media(max-width:560px){
+  .business-selected-card{gap:9px;padding:10px}
+  .business-selected-icon{width:36px;height:36px;flex-basis:36px}
+  .business-edit-button{min-width:36px;padding:0 7px}
+}
