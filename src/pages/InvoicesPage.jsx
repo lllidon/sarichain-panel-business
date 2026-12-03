@@ -170,7 +170,7 @@ export default function InvoicesPage() {
         <strong>{net===null?'—':formatMoney(net,currencyCode)}</strong>
       </div>
       {inventoryError&&<small className="invoice-line-error invoice-line-wide">خطا در دریافت موجودی: {inventoryError}</small>}
-      {stock?.shortage&&!inventoryLoading&&!inventoryError&&<small className="invoice-line-warning-text invoice-line-wide">موجودی این کالا برای مجموع تعداد ردیف‌های فاکتور کافی نیست؛ پیش‌فاکتور قابل ثبت است، اما برای صدور باید موجودی تأمین شود.</small>}
+      {stock?.shortage&&can('inventory.read')&&warehouseId&&!inventoryLoading&&!inventoryError&&<small className="invoice-line-warning-text invoice-line-wide">موجودی این کالا برای مجموع تعداد ردیف‌های فاکتور کافی نیست؛ پیش‌فاکتور قابل ثبت است، اما برای صدور باید موجودی تأمین شود.</small>}
     </div>;
   }
 
@@ -179,6 +179,7 @@ export default function InvoicesPage() {
     try{
       if(!can('invoices.create')||!can('warehouses.read'))throw new Error('برای ساخت فاکتور، مجوز ایجاد فاکتور و مشاهده انبار لازم است.');
       if(!customerId||!warehouseId||!lines.length)throw new Error('مشتری، انبار و حداقل یک ردیف کالا را انتخاب کنید.');
+      if(lines.some(line=>lineUnitPrice(line)===null))throw new Error('برای تمام کالاها باید سطح قیمت دارای قیمت تعریف‌شده انتخاب شود.');
       const cart=await api.post('/carts',{customerId,warehouseId});
       const cartId=getId(cart);
       if(!cartId)throw new Error('سبد خرید از سرور دریافت نشد.');
