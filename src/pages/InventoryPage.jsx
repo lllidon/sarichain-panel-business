@@ -189,13 +189,13 @@ export default function InventoryPage(){
   return <>
     <PageHeader eyebrow="مدیریت عملیات" title="انبار و موجودی" description="موجودی هر کالا در انبارها و سوابق تغییر موجودی را کنترل کنید." actions={headerAction}/>
     <SuccessBanner>{success}</SuccessBanner><ErrorBanner>{error}</ErrorBanner>
-    {marketplaceSyncStates.some(item=>item.status==='failed')&&<details className="marketplace-sync-status">
-      <summary>برخی محصولات در همگام‌سازی با دهات نیازمند بررسی هستند ({marketplaceSyncStates.filter(item=>item.status==='failed').length})</summary>
+    {(marketplaceSyncStates.some(item=>item.status==='failed')||marketplaceSyncStates.some(item=>item.status==='pending'))&&<details className="marketplace-sync-status">
+      <summary>وضعیت همگام‌سازی دهات · {marketplaceSyncStates.filter(item=>item.status==='failed').length} ناموفق · {marketplaceSyncStates.filter(item=>item.status==='pending').length} در حال انجام</summary>
       <div className="marketplace-sync-status-list">
-        {marketplaceSyncStates.filter(item=>item.status==='failed').slice(0,10).map(item=><article key={item.productId||item._id}>
+        {marketplaceSyncStates.filter(item=>['failed','pending'].includes(item.status)).slice(0,10).map(item=><article key={item.productId||item._id}>
           <strong>{productMap.get(String(item.productId||item._id))?.name||'محصول '+String(item.productId||item._id).slice(-6)}</strong>
-          <p>{item.reason||'علت نامشخص'}</p>
-          <small>{item.warehouseName?'انبار: '+item.warehouseName:'انبار دارای موقعیت معتبر پیدا نشد'}</small>
+          <p>{item.status==='pending'?'در حال انتشار موجودی و موقعیت بارگیری':item.reason||'علت نامشخص'}</p>
+          <small>{item.warehouseName?'انبار: '+item.warehouseName:'برای این محصول انبار دارای موقعیت معتبر گزارش نشده است'}</small>
         </article>)}
       </div>
     </details>}
