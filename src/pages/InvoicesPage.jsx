@@ -120,7 +120,7 @@ const JALALI_MONTH_NAMES=[
   'مهر','آبان','آذر','دی','بهمن','اسفند',
 ];
 const JALALI_WEEK_DAYS=['ش','ی','د','س','چ','پ','ج'];
-const persianDigits=value=>String(value).replace(/\\d/g,digit=>'۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
+const persianDigits=value=>String(value).replace(/\d/g,digit=>'۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
 
 function getTehranJalaliParts(date){
   const parts=new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn',{
@@ -132,7 +132,7 @@ function getTehranJalaliParts(date){
 
 function parseJalaliDate(value){
   const normalized=normalizeDateDigits(value);
-  const match=normalized.match(/^(\\d{4})\\/(\\d{1,2})\\/(\\d{1,2})$/);
+  const match=normalized.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
   if(!match||!jalaliDateToGregorianKey(normalized))return null;
   return {year:Number(match[1]),month:Number(match[2]),day:Number(match[3])};
 }
@@ -169,10 +169,6 @@ function JalaliDateInput({label,value,onChange}){
   });
   const selected=parseJalaliDate(value);
   const today=getTehranJalaliParts(new Date());
-  const todayKey=String(today.year)+'/'+String(today.month).padStart(2,'0')+'/'+String(today.day).padStart(2,'0');
-  const selectedKey=selected
-    ? String(selected.year)+'/'+String(selected.month).padStart(2,'0')+'/'+String(selected.day).padStart(2,'0')
-    : '';
   const cells=useMemo(()=>jalaliMonthCells(view.year,view.month),[view.year,view.month]);
 
   useEffect(()=>{
@@ -250,8 +246,10 @@ function JalaliDateInput({label,value,onChange}){
       </div>
       <div className="jalali-calendar-footer">
         <button type="button" onClick={()=>{
+          const raw=String(today.year).padStart(4,'0')+'/'+String(today.month).padStart(2,'0')+'/'+String(today.day).padStart(2,'0');
+          onChange(persianDigits(raw));
           setView({year:today.year,month:today.month});
-          chooseDay(today.day);
+          setOpen(false);
         }}>امروز</button>
         {value&&<button type="button" onClick={()=>{onChange('');setOpen(false);}}>پاک‌کردن</button>}
       </div>
