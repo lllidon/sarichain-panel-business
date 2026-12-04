@@ -762,6 +762,7 @@ export default function InvoicesPage() {
               <div><span>پورسانت دسته‌بندی</span><strong>{formatMoney(invoiceDetails.marketplaceSource.commissionAmountMinor||0,'IRR')}</strong></div>
               <div><span>خالص قابل واریز</span><strong>{formatMoney(invoiceDetails.marketplaceSource.payoutAmountMinor??invoiceDetails.totalMinor,'IRR')}</strong></div>
               <div><span>نرخ تبدیل زمان سفارش</span><strong>{formatNumber(invoiceDetails.marketplaceSource.exchangeRateTomanPerKarsha||0,2)} تومان / کارسا</strong></div>
+              {!!invoiceDetails.marketplaceSource.categoryCommissions?.length&&<div className="marketplace-category-commission-list"><span>پورسانت به تفکیک دسته‌بندی</span>{invoiceDetails.marketplaceSource.categoryCommissions.map((item,index)=><p key={(item.categoryId||'category')+':'+index}><b>{item.categoryName||'دسته‌بندی نامشخص'}</b><small>{formatNumber(item.rateBps/100,2)}٪ · {formatMoney(item.commissionAmountMinor||0,'IRR')}</small></p>)}</div>}
             </>}
             {invoiceDetails.customerSnapshot?.phone&&<div><span>تلفن</span><strong>{invoiceDetails.customerSnapshot.phone}</strong></div>}
             {invoiceDetails.customerSnapshot?.nationalId&&<div><span>شناسه ملی</span><strong>{invoiceDetails.customerSnapshot.nationalId}</strong></div>}
