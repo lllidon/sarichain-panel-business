@@ -99,14 +99,14 @@ function InvoiceProductSearch({name,value,onChange,products,required=false}){
     if(event.key==='ArrowDown'){
       event.preventDefault();
       setOpen(true);
-      setActiveIndex(index=>Math.min(index+1,Math.max(0,filteredProducts.length-1)));
+      setActiveIndex(index=>Math.min(index<0?0:index+1,Math.max(0,filteredProducts.length-1)));
     }else if(event.key==='ArrowUp'){
       event.preventDefault();
       setOpen(true);
       setActiveIndex(index=>Math.max(0,index-1));
-    }else if(event.key==='Enter'&&open&&filteredProducts[activeIndex]){
+    }else if(event.key==='Enter'&&open&&filteredProducts.length){
       event.preventDefault();
-      chooseProduct(filteredProducts[activeIndex]);
+      chooseProduct(filteredProducts[activeIndex>=0?activeIndex:0]);
     }else if(event.key==='Escape'&&open){
       event.preventDefault();
       setOpen(false);
@@ -128,10 +128,12 @@ function InvoiceProductSearch({name,value,onChange,products,required=false}){
         aria-autocomplete="list"
         aria-expanded={open}
         aria-controls={name+'-results'}
+        aria-activedescendant={open&&activeIndex>=0?name+'-option-'+activeIndex:undefined}
         aria-required={required}
         required={required&&!value}
         onFocus={()=>{
           if(value)setQuery('');
+          setActiveIndex(-1);
           setOpen(true);
         }}
         onChange={event=>{
@@ -141,6 +143,7 @@ function InvoiceProductSearch({name,value,onChange,products,required=false}){
           if(value)onChange('');
         }}
         onKeyDown={handleKeyDown}
+        onBlur={event=>{if(!rootRef.current?.contains(event.relatedTarget))setOpen(false);}}
       />
     </div>
     {open&&<div className="invoice-product-search-menu" id={name+'-results'} role="listbox">
