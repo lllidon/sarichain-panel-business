@@ -114,8 +114,8 @@ svg{flex-shrink:0}
 .quick-icon{width:32px;height:32px;border-radius:9px;background:#f0f6f1;color:var(--green);display:grid;place-items:center}
 .table-card{background:white;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 3px 10px rgba(25,50,35,.018)}
 .table-toolbar{display:flex;justify-content:space-between;align-items:center;padding:13px 16px;border-bottom:1px solid #f0f3f0;gap:10px}
-.table-search{display:flex;align-items:center;gap:8px;color:#9aa49c;border:1px solid #edf0ed;border-radius:8px;height:34px;padding:0 10px;width:min(280px,100%)}
-.table-search input{border:0;outline:0;min-width:0;flex:1;font-size:10px;background:transparent}
+.table-search{display:flex;flex-direction:row;direction:ltr;align-items:center;gap:8px;color:#9aa49c;border:1px solid #edf0ed;border-radius:8px;height:34px;padding:0 10px;width:min(280px,100%)}
+.table-search input{border:0;outline:0;min-width:0;flex:1;font-size:10px;background:transparent;direction:rtl;text-align:right}
 .table-scroll{overflow:auto}
 .data-table{width:100%;border-collapse:collapse;white-space:nowrap}
 .data-table th{background:#fafcfb;color:#8a968d;font-size:9px;font-weight:700;text-align:right;padding:13px 16px;border-bottom:1px solid #edf1ed}
