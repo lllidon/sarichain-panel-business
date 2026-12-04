@@ -575,6 +575,8 @@ export default function InvoicesPage() {
           <div><small>آخرین دریافت از دهات</small><strong>{syncDiagnostics?.state?.lastFetchedAt?formatDate(syncDiagnostics.state.lastFetchedAt):'—'}</strong></div>
           <div><small>تعداد سفارش دریافتی</small><strong>{formatNumber(syncDiagnostics?.state?.lastFetchedCount||0,0)}</strong></div>
           <div><small>فاکتورهای واردشده</small><strong>{formatNumber(syncDiagnostics?.state?.lastImportedCount||0,0)}</strong></div>
+          <div><small>تسویه‌های انجام‌شده</small><strong>{formatNumber(syncDiagnostics?.state?.lastSettledCount||0,0)}</strong></div>
+          <div><small>در انتظار تسویه</small><strong>{formatNumber(syncDiagnostics?.state?.pendingSettlementCount||0,0)}</strong></div>
           <div><small>تلاش‌های ناموفق</small><strong>{formatNumber(syncDiagnostics?.state?.lastFailedCount||0,0)}</strong></div>
         </div>
         {syncDiagnostics?.state?.lastError&&<p className="marketplace-order-trace-error">{syncDiagnostics.state.lastError}</p>}
@@ -623,7 +625,12 @@ export default function InvoicesPage() {
                 'invoice.prepared':'پیش‌نویس فاکتور آماده شد',
                 'inventory.reserved':'موجودی در دهات رزرو شد',
                 'invoice.issued':'فاکتور صادر شد',
-                'order.acknowledged':'همگام‌سازی به دهات اعلام شد',
+                'order.acknowledged':'ثبت موجودی در دهات تأیید شد',
+                'order.progress.sync':'به‌روزرسانی مرحله سفارش',
+                'settlement.wallet.credit':'ثبت واریز در کیف پول ریالی',
+                'settlement.wallet_credited':'کیف پول ریالی شارژ شد',
+                'settlement.acknowledge':'تأیید تسویه در دهات',
+                'settlement.acknowledged':'تسویه در دهات تأیید شد',
                 'invoice.prepare':'آماده‌سازی فاکتور',
                 'inventory.reserve':'رزرو موجودی',
                 'invoice.issue':'صدور فاکتور',
