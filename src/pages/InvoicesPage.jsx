@@ -65,23 +65,48 @@ export default function InvoicesPage() {
   const [detailsLoading,setDetailsLoading]=useState(false);
   const [error,setError]=useState('');
   const [success,setSuccess]=useState('');
+  const [syncDiagnostics,setSyncDiagnostics]=useState(null);
+  const [traceOrderNumber,setTraceOrderNumber]=useState('');
+  const [traceDetails,setTraceDetails]=useState(null);
+  const [traceLoading,setTraceLoading]=useState(false);
 
   const load=useCallback(async()=>{
     setLoading(true);
     try{
-      const [i,c,w,p,u,pi]=await Promise.all([
+      const [i,c,w,p,u,pi,sd]=await Promise.all([
         can('invoices.read') ? api.get(`/invoices?limit=100&search=${encodeURIComponent(search)}${status?`&status=${status}`:''}`) : Promise.resolve({items:[]}),
         can('customers.read') ? api.get('/customers?limit=100') : Promise.resolve({items:[]}),
         can('warehouses.read') ? api.get('/warehouses') : Promise.resolve([]),
         can('catalog.read') ? api.get('/catalog/products?limit=100') : Promise.resolve({items:[]}),
         can('catalog.read') ? api.get('/units') : Promise.resolve([]),
         can('procurement.manage') ? api.get('/procurement/purchase-invoices?limit=100&search='+encodeURIComponent(search)+(purchaseStatus?'&status='+purchaseStatus:'')) : Promise.resolve({items:[]}),
+        can('invoices.read') ? api.get('/marketplace-orders/diagnostics').catch(()=>null) : Promise.resolve(null),
       ]);
-      setInvoices(i.items||[]);setPurchaseInvoices(pi.items||[]);setCustomers(c.items||[]);setWarehouses(w||[]);setProducts(p.items||[]);setUnits(u||[]);setError('');
+      setInvoices(i.items||[]);setPurchaseInvoices(pi.items||[]);setCustomers(c.items||[]);setWarehouses(w||[]);setProducts(p.items||[]);setUnits(u||[]);setSyncDiagnostics(sd);setError('');
     }catch(err){setError(err.message);}
     finally{setLoading(false);}
   },[search,status,purchaseStatus,can]);
   useEffect(()=>{load();},[load]);
+
+  async function traceMarketplaceOrder(event){
+    event.preventDefault();
+    const orderNumber=traceOrderNumber.trim();
+    if(!/^[a-zA-Z0-9-]{1,80}$/.test(orderNumber)){
+      setError('شماره سفارش را به‌درستی وارد کنید.');
+      return;
+    }
+    setTraceLoading(true);
+    setTraceDetails(null);
+    setError('');
+    try{
+      const result=await api.get('/marketplace-orders/diagnostics?orderNumber='+encodeURIComponent(orderNumber));
+      setTraceDetails(result);
+    }catch(err){
+      setError(err.message||'ردیابی سفارش ناموفق بود.');
+    }finally{
+      setTraceLoading(false);
+    }
+  }
 
   useEffect(()=>{
     if(modal!=='create'||!warehouseId||!can('inventory.read')){
@@ -485,6 +510,71 @@ export default function InvoicesPage() {
         <div className="filter-label"><Receipt size={18}/><span>دفتر فروش و فاکتورها</span></div>
         <select value={status} onChange={e=>setStatus(e.target.value)}><option value="">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="issuing">در حال صدور</option><option value="issued">صادرشده</option><option value="partially_paid">پرداخت جزئی</option><option value="paid">تسویه‌شده</option><option value="void">باطل‌شده</option></select>
       </div>
+      <section className="marketplace-order-trace">
+        <header className="marketplace-order-trace-header">
+          <div><strong>همگام‌سازی سفارش‌های دهات</strong><small>وضعیت دریافت خودکار سفارش‌ها و تبدیل آن‌ها به فاکتور فروش</small></div>
+          <span className={'marketplace-sync-status status-'+(syncDiagnostics?.state?.status||'unknown')}>{syncDiagnostics?.state?.status==='running'?'در حال اجرا':syncDiagnostics?.state?.status==='success'?'سالم':syncDiagnostics?.state?.status==='partial_failure'?'دارای خطا':syncDiagnostics?.state?.status==='failed'?'ناموفق':'هنوز اجرا نشده'}</span>
+        </header>
+        <div className="marketplace-order-trace-summary">
+          <div><small>آخرین شروع</small><strong>{syncDiagnostics?.state?.lastStartedAt?formatDate(syncDiagnostics.state.lastStartedAt):'—'}</strong></div>
+          <div><small>آخرین دریافت از دهات</small><strong>{syncDiagnostics?.state?.lastFetchedAt?formatDate(syncDiagnostics.state.lastFetchedAt):'—'}</strong></div>
+          <div><small>تعداد سفارش دریافتی</small><strong>{formatNumber(syncDiagnostics?.state?.lastFetchedCount||0,0)}</strong></div>
+          <div><small>فاکتورهای واردشده</small><strong>{formatNumber(syncDiagnostics?.state?.lastImportedCount||0,0)}</strong></div>
+          <div><small>تلاش‌های ناموفق</small><strong>{formatNumber(syncDiagnostics?.state?.lastFailedCount||0,0)}</strong></div>
+        </div>
+        {syncDiagnostics?.state?.lastError&&<p className="marketplace-order-trace-error">{syncDiagnostics.state.lastError}</p>}
+        <form className="marketplace-order-trace-form" onSubmit={traceMarketplaceOrder}>
+          <label htmlFor="marketplace-order-trace-number">شماره سفارش مشتری در دهات</label>
+          <div><input id="marketplace-order-trace-number" value={traceOrderNumber} onChange={event=>setTraceOrderNumber(event.target.value)} placeholder="مثلاً SC050913010001" autoComplete="off"/><button type="submit" disabled={traceLoading}>{traceLoading?'در حال بررسی...':'ردیابی سفارش'}</button></div>
+        </form>
+        {traceDetails?.targetOrder&&<div className="marketplace-order-trace-result">
+          <h3>نتیجه ردیابی {traceDetails.targetOrder.orderNumber}</h3>
+          {traceDetails.targetOrder.core?.available===false&&<p className="marketplace-order-trace-error">{traceDetails.targetOrder.core.errorMessage}</p>}
+          {traceDetails.targetOrder.core?.found===false&&<p className="marketplace-order-trace-error">این سفارش در هسته دهات پیدا نشد.</p>}
+          {traceDetails.targetOrder.core?.found&&<>
+            <div className="marketplace-trace-facts">
+              <span>وضعیت سفارش: <b>{traceDetails.targetOrder.core.orderStatus}</b></span>
+              <span>اقلام متصل به کسب‌وکار: <b>{formatNumber(traceDetails.targetOrder.core.mappedItemCount||0,0)} از {formatNumber(traceDetails.targetOrder.core.totalLineCount||0,0)}</b></span>
+              <span>وضعیت پرداخت: <b>{traceDetails.targetOrder.core.paymentStatus}</b></span>
+              <span>وضعیت همگام‌سازی: <b>{traceDetails.targetOrder.core.businessSyncStatus}</b></span>
+              <span>قابل دریافت از دهات: <b>{traceDetails.targetOrder.core.eligibleForCoreSync?'بله':'خیر'}</b></span>
+              <span>اطلاعات آماده صدور فاکتور: <b>{traceDetails.targetOrder.core.businessAccountingPayloadReady?'بله':'خیر'}</b></span>
+            </div>
+            {[...(traceDetails.targetOrder.core.coreReasons||[]),...(traceDetails.targetOrder.core.payloadReasons||[])].length>0&&<ul className="marketplace-trace-reasons">
+              {[...(traceDetails.targetOrder.core.coreReasons||[]),...(traceDetails.targetOrder.core.payloadReasons||[])].map(reason=><li key={reason}>{({
+                no_business_order_items:'هیچ قلمی از سفارش به این کسب‌وکار متصل نشده است.',
+                business_sync_already_completed:'دهات این سفارش را قبلاً همگام‌شده علامت زده است.',
+                terminal_order_status:'وضعیت سفارش نهایی است و برای همگام‌سازی ارسال نمی‌شود.',
+                payment_not_paid:'وضعیت پرداخت سفارش تأییدشده نیست.',
+                business_product_link_missing:'شناسه محصول متناظر در پنل کسب‌وکار وجود ندارد.',
+                pickup_warehouse_missing:'انبار بارگیری سفارش مشخص یا معتبر نیست.',
+                source_price_invalid:'قیمت تولیدکننده معتبر نیست.',
+                source_currency_not_irr:'واحد قیمت تولیدکننده ریال نیست.',
+              })[reason]||reason}</li>)}
+            </ul>}
+          </>}
+          {traceDetails.targetOrder.localInvoice
+            ? <p className="marketplace-order-trace-success">فاکتور محلی پیدا شد: <b>{traceDetails.targetOrder.localInvoice.number}</b> · وضعیت: {traceDetails.targetOrder.localInvoice.status}</p>
+            : <p className="marketplace-order-trace-warning">برای این سفارش هنوز فاکتور محلی در پایگاه داده کسب‌وکار پیدا نشده است.</p>}
+          {!!traceDetails.logs?.length&&<div className="marketplace-trace-events">
+            <h4>مراحل ثبت‌شده در سرویس همگام‌سازی</h4>
+            <ol>{traceDetails.logs.map((log,index)=><li key={log.stage+':'+index} data-status={log.status}>
+              <span>{({
+                'invoice.prepared':'پیش‌نویس فاکتور آماده شد',
+                'inventory.reserved':'موجودی در دهات رزرو شد',
+                'invoice.issued':'فاکتور صادر شد',
+                'order.acknowledged':'همگام‌سازی به دهات اعلام شد',
+                'invoice.prepare':'آماده‌سازی فاکتور',
+                'inventory.reserve':'رزرو موجودی',
+                'invoice.issue':'صدور فاکتور',
+                'order.acknowledge':'تأیید نهایی همگام‌سازی',
+              })[log.stage]||log.stage}</span>
+              <small>{log.status==='succeeded'?'موفق':'ناموفق'} · {formatDate(log.occurredAt)}</small>
+              {log.error&&<p>{log.error}</p>}
+            </li>)}</ol>
+          </div>}
+        </div>}
+      </section>
       <DataTable columns={columns} rows={invoices} loading={loading} search={search} onSearch={setSearch} empty="فاکتوری برای نمایش وجود ندارد."/>
     </>}
     {invoiceView==='purchase'&&<>
