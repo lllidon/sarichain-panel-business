@@ -181,13 +181,17 @@
   grid-template-rows: 0fr;
   margin: 0;
   opacity: 0;
-  transition: grid-template-rows .24s ease, opacity .18s ease, margin .24s ease;
+  visibility: hidden;
+  pointer-events: none;
+  transition: grid-template-rows .24s ease, opacity .18s ease, margin .24s ease, visibility .24s ease;
 }
 
 .marketplace-order-trace-accordion.is-open {
   grid-template-rows: 1fr;
   margin: 0 0 18px;
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .marketplace-order-trace-accordion-inner {
