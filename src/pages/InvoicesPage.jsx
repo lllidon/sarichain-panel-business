@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FileText, Plus, Printer, Receipt, Wallet, Truck } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FileText, Plus, Printer, Receipt, Wallet, Truck, Search } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDate, formatMoney, formatNumber, getId, makeIdempotencyKey, statusLabel } from '../lib/format';
 import PageHeader from '../components/PageHeader';
@@ -8,8 +8,9 @@ import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import { ErrorBanner, SuccessBanner } from '../components/Feedback';
 import { useAuth } from '../context/AuthContext';
+import '../styles/invoices.css';
 
-const newLine = () => ({ productId:'', quantity:'1', unitCode:'kg', priceTierCode:'', discountMinor:'0' });
+const newLine = () => ({ rowId:makeIdempotencyKey('invoice-line'), productId:'', quantity:'1', unitCode:'kg', priceTierCode:'', discountMinor:'0' });
 const newPurchaseLine = () => ({ productId:'', quantity:'1', unitCode:'kg', unitCostMinor:'' });
 const priceTierLabels = { retail:'خرده‌فروشی', wholesale:'عمده‌فروشی', contract:'قراردادی' };
 
@@ -41,6 +42,128 @@ function readSavedTaxPercent(){
   }catch{
     return DEFAULT_TAX_PERCENT;
   }
+}
+
+function normalizeProductSearch(value){
+  return String(value??'').trim().toLocaleLowerCase('fa')
+    .replace(/[يى]/g,'ی')
+    .replace(/ك/g,'ک');
+}
+
+function productSearchLabel(product){
+  return [product?.name,product?.sku].filter(Boolean).join(' · ');
+}
+
+function InvoiceProductSearch({name,value,onChange,products,required=false}){
+  const rootRef=useRef(null);
+  const [query,setQuery]=useState('');
+  const [open,setOpen]=useState(false);
+  const [activeIndex,setActiveIndex]=useState(0);
+  const selectedProduct=products.find(product=>getId(product)===value);
+  const selectedLabel=productSearchLabel(selectedProduct);
+
+  useEffect(()=>{
+    if(!open){
+      setQuery(selectedLabel);
+      setActiveIndex(0);
+    }
+  },[open,selectedLabel]);
+
+  useEffect(()=>{
+    if(!open)return undefined;
+    function closeOnOutsidePointer(event){
+      if(!rootRef.current?.contains(event.target))setOpen(false);
+    }
+    document.addEventListener('pointerdown',closeOnOutsidePointer);
+    return ()=>document.removeEventListener('pointerdown',closeOnOutsidePointer);
+  },[open]);
+
+  const filteredProducts=useMemo(()=>{
+    const term=normalizeProductSearch(query);
+    const matches=term
+      ? products.filter(product=>normalizeProductSearch([
+          product.name,product.sku,product.code,product.barcode,
+        ].filter(Boolean).join(' ')).includes(term))
+      : products;
+    return matches.slice(0,10);
+  },[products,query]);
+
+  function chooseProduct(product){
+    onChange(getId(product));
+    setQuery(productSearchLabel(product));
+    setOpen(false);
+    setActiveIndex(0);
+  }
+
+  function handleKeyDown(event){
+    if(event.key==='ArrowDown'){
+      event.preventDefault();
+      setOpen(true);
+      setActiveIndex(index=>Math.min(index+1,Math.max(0,filteredProducts.length-1)));
+    }else if(event.key==='ArrowUp'){
+      event.preventDefault();
+      setOpen(true);
+      setActiveIndex(index=>Math.max(0,index-1));
+    }else if(event.key==='Enter'&&open&&filteredProducts[activeIndex]){
+      event.preventDefault();
+      chooseProduct(filteredProducts[activeIndex]);
+    }else if(event.key==='Escape'&&open){
+      event.preventDefault();
+      setOpen(false);
+    }
+  }
+
+  return <label className="form-field invoice-product-search" htmlFor={name} ref={rootRef}>
+    <span>کالا{required&&<i> *</i>}</span>
+    <div className="invoice-product-search-control">
+      <Search size={16} aria-hidden="true"/>
+      <input
+        id={name}
+        name={name}
+        type="text"
+        value={query}
+        placeholder="جستجوی نام یا کد کالا..."
+        autoComplete="off"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={name+'-results'}
+        aria-required={required}
+        required={required&&!value}
+        onFocus={()=>{
+          if(value)setQuery('');
+          setOpen(true);
+        }}
+        onChange={event=>{
+          setQuery(event.target.value);
+          setActiveIndex(0);
+          setOpen(true);
+          if(value)onChange('');
+        }}
+        onKeyDown={handleKeyDown}
+      />
+    </div>
+    {open&&<div className="invoice-product-search-menu" id={name+'-results'} role="listbox">
+      {filteredProducts.length
+        ? filteredProducts.map((product,index)=><button
+            type="button"
+            key={getId(product)}
+            id={name+'-option-'+index}
+            role="option"
+            aria-selected={value===getId(product)||activeIndex===index}
+            className={activeIndex===index?'invoice-product-search-option active':'invoice-product-search-option'}
+            onMouseEnter={()=>setActiveIndex(index)}
+            onClick={()=>chooseProduct(product)}
+          >
+            <span className="invoice-product-search-option-name">{product.name}</span>
+            <small>{product.sku||product.code||'بدون کد'}</small>
+          </button>)
+        : <div className="invoice-product-search-empty">کالایی با این نام یا کد پیدا نشد.</div>}
+      {filteredProducts.length>0&&<div className="invoice-product-search-count">
+        {filteredProducts.length===10?'۱۰ نتیجه نخست':'نمایش '+filteredProducts.length+' کالا'}
+      </div>}
+    </div>}
+  </label>;
 }
 
 export default function InvoicesPage() {
@@ -321,6 +444,7 @@ export default function InvoicesPage() {
     try{
       if(!can('invoices.create')||!can('warehouses.read'))throw new Error('برای ساخت فاکتور، مجوز ایجاد فاکتور و مشاهده انبار لازم است.');
       if(!customerId||!warehouseId||!lines.length)throw new Error('مشتری، انبار و حداقل یک ردیف کالا را انتخاب کنید.');
+      if(lines.some(line=>!line.productId))throw new Error('کالای تمام ردیف‌ها را انتخاب کنید.');
       if(lines.some(line=>!Number.isSafeInteger(Number(line.quantity))||Number(line.quantity)<1))throw new Error('تعداد هر کالا باید عدد صحیح و حداقل ۱ باشد.');
       if(lines.some(line=>!Number.isSafeInteger(Number(line.discountMinor||0))||Number(line.discountMinor||0)<0))throw new Error('تخفیف هر ردیف باید عدد صحیح و غیرمنفی باشد.');
       if(lines.some(line=>lineUnitPrice(line)===null))throw new Error('برای تمام کالاها باید سطح قیمت دارای قیمت تعریف‌شده انتخاب شود.');
@@ -784,30 +908,30 @@ export default function InvoicesPage() {
         <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>setModal('')}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ثبت و ورود...':'ثبت فاکتور و ورود کالا به انبار'}</button></div>
       </form>
     </Modal>
-    <Modal open={modal==='create'} onClose={()=>setModal('')} title="پیش‌نویس فاکتور" description="سبد مشتری ایجاد و سپس به پیش‌نویس فاکتور تبدیل می‌شود." size="large">
+    <Modal open={modal==='create'} onClose={()=>setModal('')} title="پیش‌نویس فاکتور" size="large">
       <form className="form-layout invoice-create-form" onSubmit={createInvoice}>
         <FormField label="مشتری" name="invoiceCustomer" value={customerId} onChange={setCustomerId} options={customerOptions} required/>
         <FormField label="انبار خروج کالا" name="invoiceWarehouse" value={warehouseId} onChange={setWarehouseId} options={warehouseOptions} required/>
         <div className="invoice-tax-field"><FormField label="مالیات (%)" name="invoiceTaxRate" type="number" min="0" max="20" step="0.01" value={taxPercent} onChange={updateTaxPercent} required/></div>
-        <div className="form-full line-items-heading"><strong>اقلام فاکتور</strong><button type="button" className="button button-small button-soft" onClick={()=>setLines(v=>[...v,newLine()])}><Plus size={15}/> افزودن ردیف</button></div>
-        <div className="form-full invoice-inventory-hint">موجودی بر اساس انبار انتخاب‌شده و قیمت بر اساس سطح قیمت و واحد هر ردیف نمایش داده می‌شود. در صورت کمبود موجودی نیز می‌توانید پیش‌فاکتور ثبت کنید.</div>
-        {lines.map((line,index)=><div className="invoice-line form-full" key={index}>
+        <div className="form-full line-items-heading"><strong>اقلام فاکتور</strong><button type="button" className="button button-small button-soft" onClick={()=>setLines(v=>[newLine(),...v])}><Plus size={15}/> افزودن ردیف</button></div>
+        {lines.map((line,index)=><div className="invoice-line form-full" key={line.rowId}>
           <div className="line-number">{index+1}</div>
-          <FormField label="کالا" name={`product-${index}`} value={line.productId} onChange={v=>updateLine(index,'productId',v)} options={productOptions} required/>
-          <FormField label="تعداد" name={`quantity-${index}`} type="number" min="1" max="1000000000" step="1" value={line.quantity} onChange={v=>updateIntegerLine(index,'quantity',v)} required labelAccessory={renderQuantityStock(line)}/>
-          <FormField label="واحد" name={`unit-${index}`} value={line.unitCode} onChange={v=>updateLine(index,'unitCode',v)} options={unitsForLine(line)} required labelAccessory={renderUnitConversion(line)}/>
-          <FormField label="سطح قیمت" name={`tier-${index}`} value={line.priceTierCode} onChange={v=>updateLine(index,'priceTierCode',v)} options={tierOptionsForLine(line)} labelAccessory={renderUnitPrice(line)}/>
-          <FormField label="تخفیف (ریال)" name={`discount-${index}`} type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" value={line.discountMinor} onChange={v=>updateIntegerLine(index,'discountMinor',v)}/>
-          {lines.length>1&&<button type="button" className="icon-button danger-hover remove-line" onClick={()=>setLines(v=>v.filter((_,i)=>i!==index))}>×</button>}
+          <InvoiceProductSearch name={`product-${line.rowId}`} value={line.productId}
+            onChange={value=>updateLine(index,'productId',value)} products={products} required/>
+          <FormField label="تعداد" name={`quantity-${line.rowId}`} type="number" min="1" max="1000000000" step="1" value={line.quantity} onChange={v=>updateIntegerLine(index,'quantity',v)} required labelAccessory={renderQuantityStock(line)}/>
+          <FormField label="واحد" name={`unit-${line.rowId}`} value={line.unitCode} onChange={v=>updateLine(index,'unitCode',v)} options={unitsForLine(line)} required labelAccessory={renderUnitConversion(line)}/>
+          <FormField label="سطح قیمت" name={`tier-${line.rowId}`} value={line.priceTierCode} onChange={v=>updateLine(index,'priceTierCode',v)} options={tierOptionsForLine(line)} labelAccessory={renderUnitPrice(line)}/>
+          <FormField label="تخفیف (ریال)" name={`discount-${line.rowId}`} type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" value={line.discountMinor} onChange={v=>updateIntegerLine(index,'discountMinor',v)}/>
+          {lines.length>1&&<button type="button" className="icon-button danger-hover remove-line" onClick={()=>setLines(v=>v.filter(item=>item.rowId!==line.rowId))}>×</button>}
         </div>)}
         <section className="form-full invoice-cart-summary">
           <div className="invoice-cart-summary-heading"><strong>خلاصه سبد و محاسبه مالیات</strong></div>
           <div className="invoice-cart-summary-grid">
-            <div><span>جمع تعدادهای واردشده</span><strong>{formatNumber(cartSummary.quantity,3)}</strong><small>با واحدهای درج‌شده در هر ردیف</small></div>
+            <div><span>جمع تعدادهای واردشده</span><strong>{formatNumber(cartSummary.quantity,3)}</strong></div>
             <div><span>تعداد ردیف کالا</span><strong>{formatNumber(lines.filter(line=>line.productId).length,0)}</strong></div>
             <div><span>مبلغ قبل از تخفیف</span><strong>{formatMoney(cartSummary.gross,cartSummary.currencyCode)}</strong></div>
             <div><span>تخفیف کل</span><strong className="invoice-summary-discount">{formatMoney(cartSummary.discount,cartSummary.currencyCode)}</strong></div>
-            <div><span>مبلغ مشمول مالیات</span><strong>{formatMoney(cartSummary.net,cartSummary.currencyCode)}</strong><small>پس از کسر تخفیف</small></div>
+            <div><span>مبلغ مشمول مالیات</span><strong>{formatMoney(cartSummary.net,cartSummary.currencyCode)}</strong></div>
             <div><span>نرخ مالیات</span><strong>{cartSummary.taxRateValid?formatNumber(cartSummary.taxRateBps/100,2)+'٪':'نامعتبر'}</strong></div>
             <div className="invoice-summary-tax"><span>مبلغ مالیات</span><strong>{formatMoney(cartSummary.tax,cartSummary.currencyCode)}</strong></div>
             <div className="invoice-summary-total"><span>مبلغ نهایی با مالیات</span><strong>{formatMoney(cartSummary.total,cartSummary.currencyCode)}</strong></div>
