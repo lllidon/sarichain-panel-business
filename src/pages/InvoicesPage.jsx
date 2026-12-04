@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, Plus, Printer, Receipt, Wallet, Truck, Search } from 'lucide-react';
+import { FileText, Plus, Printer, Receipt, Wallet, Truck, Search, ChevronDown } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDate, formatMoney, formatNumber, getId, makeIdempotencyKey, statusLabel } from '../lib/format';
 import PageHeader from '../components/PageHeader';
@@ -201,6 +201,7 @@ export default function InvoicesPage() {
   const [error,setError]=useState('');
   const [success,setSuccess]=useState('');
   const [syncDiagnostics,setSyncDiagnostics]=useState(null);
+  const [syncPanelOpen,setSyncPanelOpen]=useState(false);
   const [traceOrderNumber,setTraceOrderNumber]=useState('');
   const [traceDetails,setTraceDetails]=useState(null);
   const [traceLoading,setTraceLoading]=useState(false);
@@ -755,9 +756,28 @@ export default function InvoicesPage() {
     {invoiceView==='sales'&&<>
       <div className="filter-row">
         <div className="filter-label"><Receipt size={18}/><span>دفتر فروش و فاکتورها</span></div>
-        <select value={status} onChange={e=>setStatus(e.target.value)}><option value="">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="issuing">در حال صدور</option><option value="issued">صادرشده</option><option value="partially_paid">پرداخت جزئی</option><option value="paid">تسویه‌شده</option><option value="void">باطل‌شده</option></select>
+        <div className="invoice-filter-actions">
+          <select value={status} onChange={e=>setStatus(e.target.value)} aria-label="فیلتر وضعیت فاکتورها"><option value="">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="issuing">در حال صدور</option><option value="issued">صادرشده</option><option value="partially_paid">پرداخت جزئی</option><option value="paid">تسویه‌شده</option><option value="void">باطل‌شده</option></select>
+          <button
+            type="button"
+            className={syncPanelOpen?'marketplace-sync-accordion-trigger is-open':'marketplace-sync-accordion-trigger'}
+            aria-expanded={syncPanelOpen}
+            aria-controls="marketplace-sync-accordion"
+            onClick={()=>setSyncPanelOpen(open=>!open)}
+          >
+            <span>همگام‌سازی دهات</span>
+            <ChevronDown size={15}/>
+          </button>
+        </div>
       </div>
-      <section className="marketplace-order-trace">
+      <div
+        id="marketplace-sync-accordion"
+        className={syncPanelOpen?'marketplace-order-trace-accordion is-open':'marketplace-order-trace-accordion'}
+        aria-hidden={!syncPanelOpen}
+        inert={!syncPanelOpen}
+      >
+        <div className="marketplace-order-trace-accordion-inner">
+          <section className="marketplace-order-trace">
         <header className="marketplace-order-trace-header">
           <div><strong>همگام‌سازی سفارش‌های دهات</strong><small>وضعیت دریافت خودکار سفارش‌ها و تبدیل آن‌ها به فاکتور فروش</small></div>
           <span className={'marketplace-sync-status status-'+(syncDiagnostics?.state?.status||'unknown')}>{syncDiagnostics?.state?.status==='running'?'در حال اجرا':syncDiagnostics?.state?.status==='success'?'سالم':syncDiagnostics?.state?.status==='partial_failure'?'دارای خطا':syncDiagnostics?.state?.status==='failed'?'ناموفق':'هنوز اجرا نشده'}</span>
@@ -836,7 +856,9 @@ export default function InvoicesPage() {
             </li>)}</ol>
           </div>}
         </div>}
-      </section>
+          </section>
+        </div>
+      </div>
       <DataTable columns={columns} rows={invoices} loading={loading} search={search} onSearch={setSearch} empty="فاکتوری برای نمایش وجود ندارد."/>
     </>}
     {invoiceView==='marketplace'&&<>
