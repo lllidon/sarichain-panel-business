@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Boxes, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { ArrowLeftRight, Boxes, Pencil, Plus } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDate, formatMoney, formatNumber, getId, makeIdempotencyKey, statusLabel } from '../lib/format';
 import PageHeader from '../components/PageHeader';
@@ -28,7 +28,7 @@ export default function InventoryPage(){
   const [selectedAdjustmentReasons,setSelectedAdjustmentReasons]=useState([]);
   const [warehouseForm,setWarehouseForm]=useState({code:'',name:'',address:'',description:'',province:'',provinceCode:'',city:'',cityCode:'',latitude:'',longitude:''});
   const [editingWarehouse,setEditingWarehouse]=useState(null);
-  const [syncingMarketplace,setSyncingMarketplace]=useState(false);
+  const [marketplaceSyncStates,setMarketplaceSyncStates]=useState([]);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [success,setSuccess]=useState('');
@@ -36,11 +36,16 @@ export default function InventoryPage(){
   const load=useCallback(async()=>{
     setLoading(true);
     try{
-      const [w,b,m,p,u]=await Promise.all([
-        can('warehouses.read') ? api.get('/warehouses') : Promise.resolve([]),api.get('/inventory/balances'),api.get('/inventory/movements?limit=100'),
-        can('catalog.read') ? api.get('/catalog/products?limit=100') : Promise.resolve({items:[]}),can('catalog.read') ? api.get('/units') : Promise.resolve([]),
+      const [w,b,m,p,u,sync]=await Promise.all([
+        can('warehouses.read') ? api.get('/warehouses') : Promise.resolve([]),
+        api.get('/inventory/balances'),
+        api.get('/inventory/movements?limit=100'),
+        can('catalog.read') ? api.get('/catalog/products?limit=100') : Promise.resolve({items:[]}),
+        can('catalog.read') ? api.get('/units') : Promise.resolve([]),
+        can('catalog.read') ? api.get('/inventory/marketplace-sync/status').catch(()=>({items:[]})) : Promise.resolve({items:[]}),
       ]);
-      setWarehouses(w||[]);setBalances(b||[]);setMovements(m.items||[]);setProducts(p.items||[]);setUnits(u||[]);setError('');
+      setWarehouses(w||[]);setBalances(b||[]);setMovements(m.items||[]);setProducts(p.items||[]);setUnits(u||[]);
+      setMarketplaceSyncStates(sync.items||[]);setError('');
     }catch(err){setError(err.message);}
     finally{setLoading(false);}
   },[can]);
@@ -132,22 +137,6 @@ export default function InventoryPage(){
     finally{setSaving(false);}
   }
 
-  async function syncMarketplace(){
-    setSyncingMarketplace(true);setError('');setSuccess('');
-    try{
-      const result=await api.post('/inventory/marketplace-sync/ensure',{});
-      if(result?.scheduled){
-        setSuccess('درخواست همگام‌سازی موجودی با دهات ثبت شد. انتشار در پس‌زمینه انجام می‌شود.');
-      }else if(result?.alreadyRunning){
-        setSuccess('همگام‌سازی موجودی در حال اجراست.');
-      }else if(result?.throttled){
-        setSuccess('همگام‌سازی دیگری در حال اجراست؛ کمی بعد دوباره تلاش کنید.');
-      }else{
-        setSuccess('درخواست همگام‌سازی ثبت نشد.');
-      }
-    }catch(err){setError(err.message);}
-    finally{setSyncingMarketplace(false);}
-  }
   async function archiveWarehouse(row){
     if(!window.confirm(`انبار «${row.name}» غیرفعال شود؟`))return;
     try{await api.delete(`/warehouses/${getId(row)}`);setSuccess('انبار غیرفعال شد.');await load();}
@@ -188,9 +177,6 @@ export default function InventoryPage(){
   ];
 
   const headerAction=<div className="action-group">
-    {can('inventory.read')&&<button className="button button-soft" onClick={syncMarketplace} disabled={syncingMarketplace}>
-      <RefreshCw size={16}/> {syncingMarketplace?'در حال ثبت درخواست...':'همگام‌سازی موجودی با دهات'}
-    </button>}
     {tab==='warehouses'
       ? can('warehouses.manage')&&<button className="button button-primary" onClick={()=>openWarehouse()}><Plus size={17}/> انبار جدید</button>
       : can('inventory.write')&&<>
@@ -203,6 +189,16 @@ export default function InventoryPage(){
   return <>
     <PageHeader eyebrow="مدیریت عملیات" title="انبار و موجودی" description="موجودی هر کالا در انبارها و سوابق تغییر موجودی را کنترل کنید." actions={headerAction}/>
     <SuccessBanner>{success}</SuccessBanner><ErrorBanner>{error}</ErrorBanner>
+    {marketplaceSyncStates.some(item=>item.status==='failed')&&<details className="marketplace-sync-status">
+      <summary>برخی محصولات در همگام‌سازی با دهات نیازمند بررسی هستند ({marketplaceSyncStates.filter(item=>item.status==='failed').length})</summary>
+      <div className="marketplace-sync-status-list">
+        {marketplaceSyncStates.filter(item=>item.status==='failed').slice(0,10).map(item=><article key={item.productId||item._id}>
+          <strong>{productMap.get(String(item.productId||item._id))?.name||'محصول '+String(item.productId||item._id).slice(-6)}</strong>
+          <p>{item.reason||'علت نامشخص'}</p>
+          <small>{item.warehouseName?'انبار: '+item.warehouseName:'انبار دارای موقعیت معتبر پیدا نشد'}</small>
+        </article>)}
+      </div>
+    </details>}
     <div className="tabs-bar">{tabs.filter(t=>t.id!=='warehouses'||can('warehouses.read')).map(t=><button key={t.id} className={tab===t.id?'tab-active':''} onClick={()=>setTab(t.id)}>{t.label}<span>{t.id==='stock'?balances.length:t.id==='movements'?movements.length:warehouses.length}</span></button>)}</div>
     {tab==='stock'&&<DataTable columns={stockColumns} rows={balances} loading={loading} empty="هنوز مانده موجودی ثبت نشده است."/>}
     {tab==='movements'&&<DataTable columns={movementColumns} rows={movements} loading={loading} empty="گردش انباری ثبت نشده است."/>}
