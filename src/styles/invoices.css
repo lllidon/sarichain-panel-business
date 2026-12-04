@@ -520,3 +520,10 @@
     transition: none;
   }
 }
+
+
+.marketplace-order-filters > .jalali-date-filter:nth-child(2) .jalali-calendar-popover,
+.sales-invoice-filters > .jalali-date-filter:nth-child(2) .jalali-calendar-popover {
+  right: auto;
+  left: 0;
+}
