@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Boxes, Pencil, Plus } from 'lucide-react';
+import { ArrowLeftRight, Boxes, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDate, formatMoney, formatNumber, getId, makeIdempotencyKey, statusLabel } from '../lib/format';
 import PageHeader from '../components/PageHeader';
 import DataTable from '../components/DataTable';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
-import { ErrorBanner, SuccessBanner } from '../components/Feedback';
+import { ErrorBanner, InfoBanner, SuccessBanner } from '../components/Feedback';
 import { useAuth } from '../context/AuthContext';
 import WarehouseLocationPicker from '../components/WarehouseLocationPicker';
 
@@ -29,6 +29,8 @@ export default function InventoryPage(){
   const [warehouseForm,setWarehouseForm]=useState({code:'',name:'',address:'',description:'',province:'',provinceCode:'',city:'',cityCode:'',latitude:'',longitude:''});
   const [editingWarehouse,setEditingWarehouse]=useState(null);
   const [marketplaceSyncStates,setMarketplaceSyncStates]=useState([]);
+  const [marketplaceSyncState,setMarketplaceSyncState]=useState(null);
+  const [syncingMarketplace,setSyncingMarketplace]=useState(false);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [success,setSuccess]=useState('');
@@ -45,11 +47,34 @@ export default function InventoryPage(){
         can('catalog.read') ? api.get('/inventory/marketplace-sync/status').catch(()=>({items:[]})) : Promise.resolve({items:[]}),
       ]);
       setWarehouses(w||[]);setBalances(b||[]);setMovements(m.items||[]);setProducts(p.items||[]);setUnits(u||[]);
-      setMarketplaceSyncStates(sync.items||[]);setError('');
+      setMarketplaceSyncStates(sync.items||[]);setMarketplaceSyncState(sync.sync||null);setError('');
     }catch(err){setError(err.message);}
     finally{setLoading(false);}
   },[can]);
   useEffect(()=>{load();},[load]);
+
+  useEffect(()=>{
+    if(!marketplaceSyncState?.running)return;
+    let active=true;
+    let polling=false;
+    const poll=async()=>{
+      if(polling)return;
+      polling=true;
+      try{
+        const result=await api.get('/inventory/marketplace-sync/status');
+        if(!active)return;
+        setMarketplaceSyncStates(result.items||[]);
+        setMarketplaceSyncState(result.sync||null);
+        if(result.sync&&!result.sync.running){
+          setSyncingMarketplace(false);
+          if(syncingMarketplace)setSuccess('همگام‌سازی انبارها و موجودی با دهات به پایان رسید.');
+        }
+      }catch{}
+      finally{polling=false;}
+    };
+    const timer=setInterval(()=>{void poll();},2500);
+    return()=>{active=false;clearInterval(timer);};
+  },[marketplaceSyncState?.running,syncingMarketplace]);
   const productMap=useMemo(()=>new Map(products.map(p=>[getId(p),p])),[products]);
   const warehouseMap=useMemo(()=>new Map(warehouses.map(w=>[getId(w),w])),[warehouses]);
   const productOptions=products.map(p=>({value:getId(p),label:`${p.name} · ${p.sku}`}));
@@ -137,6 +162,33 @@ export default function InventoryPage(){
     finally{setSaving(false);}
   }
 
+  async function syncMarketplace(){
+    setSyncingMarketplace(true);setError('');setSuccess('');
+    try{
+      const result=await api.post('/inventory/marketplace-sync/ensure',{});
+      const status=await api.get('/inventory/marketplace-sync/status');
+      setMarketplaceSyncStates(status.items||[]);
+      setMarketplaceSyncState(status.sync||null);
+      if(status.sync?.running){
+        setSuccess(result?.alreadyRunning
+          ? 'همگام‌سازی دیگری در حال اجراست؛ وضعیت آن به‌صورت خودکار به‌روزرسانی می‌شود.'
+          : 'درخواست همگام‌سازی انبارها، موقعیت بارگیری و موجودی ثبت شد.');
+      }else{
+        setSyncingMarketplace(false);
+        if(result?.throttled){
+          setSuccess('درخواست جدید اجرا نشد؛ یک همگام‌سازی دیگر در حال انجام یا در انتظار آزاد شدن قفل است.');
+        }else if(result?.alreadyRunning){
+          setSuccess('همگام‌سازی قبلی به پایان رسیده است.');
+        }else{
+          setSuccess('همگام‌سازی انبارها و موجودی با دهات به پایان رسید.');
+        }
+      }
+    }catch(err){
+      setSyncingMarketplace(false);
+      setError(err.message);
+    }
+  }
+
   async function archiveWarehouse(row){
     if(!window.confirm(`انبار «${row.name}» غیرفعال شود؟`))return;
     try{await api.delete(`/warehouses/${getId(row)}`);setSuccess('انبار غیرفعال شد.');await load();}
@@ -177,6 +229,10 @@ export default function InventoryPage(){
   ];
 
   const headerAction=<div className="action-group">
+    {can('inventory.read')&&<button className="button button-soft" onClick={syncMarketplace} disabled={syncingMarketplace||Boolean(marketplaceSyncState?.running)}>
+      <RefreshCw size={16} className={syncingMarketplace||marketplaceSyncState?.running?'spin':''}/>
+      {syncingMarketplace||marketplaceSyncState?.running?'در حال همگام‌سازی...':'همگام‌سازی انبار و موجودی با دهات'}
+    </button>}
     {tab==='warehouses'
       ? can('warehouses.manage')&&<button className="button button-primary" onClick={()=>openWarehouse()}><Plus size={17}/> انبار جدید</button>
       : can('inventory.write')&&<>
@@ -189,6 +245,13 @@ export default function InventoryPage(){
   return <>
     <PageHeader eyebrow="مدیریت عملیات" title="انبار و موجودی" description="موجودی هر کالا در انبارها و سوابق تغییر موجودی را کنترل کنید." actions={headerAction}/>
     <SuccessBanner>{success}</SuccessBanner><ErrorBanner>{error}</ErrorBanner>
+    <InfoBanner>
+      {marketplaceSyncState?.running
+        ? 'همگام‌سازی انبارها، مختصات بارگیری و موجودی در حال اجراست.'
+        : marketplaceSyncState?.lastCompletedAt
+          ? `آخرین همگام‌سازی: ${formatDate(marketplaceSyncState.lastCompletedAt,true)} · ${marketplaceSyncState.lastTrigger==='scheduled'?'زمان‌بندی‌شده':'دستی'} · نوبت بعدی: ${formatDate(marketplaceSyncState.nextScheduledAt,true)}`
+          : 'هنوز همگام‌سازی با دهات ثبت نشده است.'}
+    </InfoBanner>
     {(marketplaceSyncStates.some(item=>item.status==='failed')||marketplaceSyncStates.some(item=>item.status==='pending'))&&<details className="marketplace-sync-status">
       <summary>وضعیت همگام‌سازی دهات · {marketplaceSyncStates.filter(item=>item.status==='failed').length} ناموفق · {marketplaceSyncStates.filter(item=>item.status==='pending').length} در حال انجام</summary>
       <div className="marketplace-sync-status-list">
