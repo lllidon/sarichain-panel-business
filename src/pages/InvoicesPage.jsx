@@ -779,7 +779,7 @@ export default function InvoicesPage() {
     <SuccessBanner>{success}</SuccessBanner><ErrorBanner>{error}</ErrorBanner>
     <div className="tabs-bar invoice-kind-tabs">
       {can('invoices.read')&&<button className={invoiceView==='sales'?'tab-active':''} onClick={()=>setInvoiceView('sales')}><Receipt size={15}/> فاکتورهای فروش <span>{invoices.length-marketplaceInvoices.length}</span></button>}
-      {can('invoices.read')&&<button className={invoiceView==='marketplace'?'tab-active':''} onClick={()=>{setStatus('');setInvoiceView('marketplace');}}><Truck size={15}/> سفارش‌های دهات <span>{marketplaceInvoices.length}</span></button>}
+      {can('invoices.read')&&<button className={invoiceView==='marketplace'?'tab-active':''} onClick={()=>{setStatus('');setSearch('');setInvoiceView('marketplace');}}><Truck size={15}/> سفارش‌های دهات <span>{marketplaceInvoices.length}</span></button>}
       {can('procurement.manage')&&<button className={invoiceView==='purchase'?'tab-active':''} onClick={()=>setInvoiceView('purchase')}><Truck size={15}/> فاکتورهای خرید <span>{purchaseInvoices.length}</span></button>}
     </div>
     {invoiceView==='sales'&&<>
