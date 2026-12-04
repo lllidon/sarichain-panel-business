@@ -774,7 +774,6 @@ export default function InvoicesPage() {
         id="marketplace-sync-accordion"
         className={syncPanelOpen?'marketplace-order-trace-accordion is-open':'marketplace-order-trace-accordion'}
         aria-hidden={!syncPanelOpen}
-        inert={!syncPanelOpen}
       >
         <div className="marketplace-order-trace-accordion-inner">
           <section className="marketplace-order-trace">
