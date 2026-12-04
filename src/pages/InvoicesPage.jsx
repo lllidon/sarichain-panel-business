@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, Plus, Printer, Receipt, Wallet, Truck, Search, ChevronDown } from 'lucide-react';
+import { FileText, Plus, Printer, Receipt, Wallet, Truck, Search, ChevronDown, CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDate, formatMoney, formatNumber, getId, makeIdempotencyKey, statusLabel } from '../lib/format';
 import PageHeader from '../components/PageHeader';
@@ -115,24 +115,148 @@ function gregorianDateKey(value){
   return [parsed.year,parsed.month,parsed.day].join('-');
 }
 
+const JALALI_MONTH_NAMES=[
+  'فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
+  'مهر','آبان','آذر','دی','بهمن','اسفند',
+];
+const JALALI_WEEK_DAYS=['ش','ی','د','س','چ','پ','ج'];
+const persianDigits=value=>String(value).replace(/\\d/g,digit=>'۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
+
+function getTehranJalaliParts(date){
+  const parts=new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn',{
+    timeZone:'Asia/Tehran',year:'numeric',month:'numeric',day:'numeric',
+  }).formatToParts(date);
+  const read=type=>Number(parts.find(part=>part.type===type)?.value);
+  return {year:read('year'),month:read('month'),day:read('day')};
+}
+
+function parseJalaliDate(value){
+  const normalized=normalizeDateDigits(value);
+  const match=normalized.match(/^(\\d{4})\\/(\\d{1,2})\\/(\\d{1,2})$/);
+  if(!match||!jalaliDateToGregorianKey(normalized))return null;
+  return {year:Number(match[1]),month:Number(match[2]),day:Number(match[3])};
+}
+
+function jalaliMonthCells(year,month){
+  const firstKey=jalaliDateToGregorianKey(
+    String(year).padStart(4,'0')+'/'+String(month).padStart(2,'0')+'/01'
+  );
+  if(!firstKey)return [];
+  const nextYear=month===12?year+1:year;
+  const nextMonth=month===12?1:month+1;
+  const nextKey=jalaliDateToGregorianKey(
+    String(nextYear).padStart(4,'0')+'/'+String(nextMonth).padStart(2,'0')+'/01'
+  );
+  if(!nextKey)return [];
+  const [firstYear,firstMonth,firstDay]=firstKey.split('-').map(Number);
+  const [nextGregorianYear,nextGregorianMonth,nextGregorianDay]=nextKey.split('-').map(Number);
+  const firstDate=Date.UTC(firstYear,firstMonth-1,firstDay,12);
+  const nextDate=Date.UTC(nextGregorianYear,nextGregorianMonth-1,nextGregorianDay,12);
+  const dayCount=Math.round((nextDate-firstDate)/86400000);
+  const saturdayOffset=(new Date(firstDate).getUTCDay()+1)%7;
+  return [
+    ...Array(saturdayOffset).fill(null),
+    ...Array.from({length:dayCount},(_,index)=>index+1),
+  ];
+}
+
 function JalaliDateInput({label,value,onChange}){
-  const isValid=!value||Boolean(jalaliDateToGregorianKey(value));
-  return <label className="marketplace-order-filter-field jalali-date-filter">
+  const rootRef=useRef(null);
+  const [open,setOpen]=useState(false);
+  const [view,setView]=useState(()=>{
+    const selected=parseJalaliDate(value);
+    return selected||getTehranJalaliParts(new Date());
+  });
+  const selected=parseJalaliDate(value);
+  const today=getTehranJalaliParts(new Date());
+  const todayKey=String(today.year)+'/'+String(today.month).padStart(2,'0')+'/'+String(today.day).padStart(2,'0');
+  const selectedKey=selected
+    ? String(selected.year)+'/'+String(selected.month).padStart(2,'0')+'/'+String(selected.day).padStart(2,'0')
+    : '';
+  const cells=useMemo(()=>jalaliMonthCells(view.year,view.month),[view.year,view.month]);
+
+  useEffect(()=>{
+    if(!open)return undefined;
+    const closeOnOutsidePointer=event=>{
+      if(!rootRef.current?.contains(event.target))setOpen(false);
+    };
+    const closeOnEscape=event=>{
+      if(event.key==='Escape')setOpen(false);
+    };
+    document.addEventListener('pointerdown',closeOnOutsidePointer);
+    document.addEventListener('keydown',closeOnEscape);
+    return ()=>{
+      document.removeEventListener('pointerdown',closeOnOutsidePointer);
+      document.removeEventListener('keydown',closeOnEscape);
+    };
+  },[open]);
+
+  useEffect(()=>{
+    if(selected)setView({year:selected.year,month:selected.month});
+  },[value]);
+
+  function moveMonth(delta){
+    setView(current=>{
+      let year=current.year;
+      let month=current.month+delta;
+      if(month<1){month=12;year--;}
+      if(month>12){month=1;year++;}
+      return {year,month};
+    });
+  }
+
+  function chooseDay(day){
+    const raw=String(view.year).padStart(4,'0')+'/'+String(view.month).padStart(2,'0')+'/'+String(day).padStart(2,'0');
+    onChange(persianDigits(raw));
+    setOpen(false);
+  }
+
+  return <div className="marketplace-order-filter-field jalali-date-filter" ref={rootRef}>
     <span>{label}</span>
-    <input
-      type="text"
-      inputMode="numeric"
-      dir="ltr"
-      value={value}
-      maxLength={10}
-      placeholder="۱۴۰۵/۰۹/۱۳"
-      title="تاریخ شمسی به شکل سال/ماه/روز"
-      aria-label={label}
-      aria-invalid={!isValid}
-      onChange={event=>onChange(event.target.value)}
-    />
-    {!isValid&&<small className="jalali-date-error">تاریخ شمسی معتبر وارد کنید</small>}
-  </label>;
+    <button
+      type="button"
+      className="jalali-date-trigger"
+      aria-label={label+'؛ '+(value||'انتخاب تاریخ')}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={()=>setOpen(current=>!current)}
+    >
+      <CalendarDays size={16}/>
+      <span>{value||'انتخاب تاریخ'}</span>
+    </button>
+    {open&&<div className="jalali-calendar-popover" role="dialog" aria-label={'تقویم '+label}>
+      <div className="jalali-calendar-header">
+        <button type="button" aria-label="ماه قبل" onClick={()=>moveMonth(-1)}><ChevronRight size={17}/></button>
+        <strong>{JALALI_MONTH_NAMES[view.month-1]} {persianDigits(view.year)}</strong>
+        <button type="button" aria-label="ماه بعد" onClick={()=>moveMonth(1)}><ChevronLeft size={17}/></button>
+      </div>
+      <div className="jalali-calendar-grid jalali-calendar-weekdays">
+        {JALALI_WEEK_DAYS.map((day,index)=><span key={index}>{day}</span>)}
+      </div>
+      <div className="jalali-calendar-grid jalali-calendar-days">
+        {cells.map((day,index)=>day===null
+          ? <span className="jalali-calendar-empty" key={'empty-'+index}/>
+          : <button
+              type="button"
+              key={day}
+              className={[
+                day===selected?.day&&view.month===selected.month&&view.year===selected.year?'is-selected':'',
+                day===today.day&&view.month===today.month&&view.year===today.year?'is-today':'',
+              ].filter(Boolean).join(' ')}
+              aria-pressed={day===selected?.day&&view.month===selected.month&&view.year===selected.year}
+              onClick={()=>chooseDay(day)}
+            >{persianDigits(day)}</button>
+        )}
+      </div>
+      <div className="jalali-calendar-footer">
+        <button type="button" onClick={()=>{
+          setView({year:today.year,month:today.month});
+          chooseDay(today.day);
+        }}>امروز</button>
+        {value&&<button type="button" onClick={()=>{onChange('');setOpen(false);}}>پاک‌کردن</button>}
+      </div>
+    </div>}
+  </div>;
 }
 
 function productSearchLabel(product){
