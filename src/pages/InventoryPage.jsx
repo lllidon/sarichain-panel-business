@@ -44,7 +44,7 @@ export default function InventoryPage(){
         api.get('/inventory/movements?limit=100'),
         can('catalog.read') ? api.get('/catalog/products?limit=100') : Promise.resolve({items:[]}),
         can('catalog.read') ? api.get('/units') : Promise.resolve([]),
-        can('catalog.read') ? api.get('/inventory/marketplace-sync/status').catch(()=>({items:[]})) : Promise.resolve({items:[]}),
+        can('inventory.read') ? api.get('/inventory/marketplace-sync/status').catch(()=>({items:[],sync:null})) : Promise.resolve({items:[],sync:null}),
       ]);
       setWarehouses(w||[]);setBalances(b||[]);setMovements(m.items||[]);setProducts(p.items||[]);setUnits(u||[]);
       setMarketplaceSyncStates(sync.items||[]);setMarketplaceSyncState(sync.sync||null);setError('');
@@ -165,7 +165,7 @@ export default function InventoryPage(){
   async function syncMarketplace(){
     setSyncingMarketplace(true);setError('');setSuccess('');
     try{
-      const result=await api.post('/inventory/marketplace-sync/ensure',{});
+      const result=await api.post('/inventory/marketplace-sync/run',{});
       const status=await api.get('/inventory/marketplace-sync/status');
       setMarketplaceSyncStates(status.items||[]);
       setMarketplaceSyncState(status.sync||null);
@@ -250,7 +250,7 @@ export default function InventoryPage(){
         ? 'همگام‌سازی انبارها، مختصات بارگیری و موجودی در حال اجراست.'
         : marketplaceSyncState?.lastCompletedAt
           ? `آخرین همگام‌سازی: ${formatDate(marketplaceSyncState.lastCompletedAt,true)} · ${marketplaceSyncState.lastTrigger==='scheduled'?'زمان‌بندی‌شده':'دستی'} · نوبت بعدی: ${formatDate(marketplaceSyncState.nextScheduledAt,true)}`
-          : 'هنوز همگام‌سازی با دهات ثبت نشده است.'}
+          : 'همگام‌سازی خودکار هر ساعت فعال است؛ هنوز اجرای موفقی ثبت نشده است.'}
     </InfoBanner>
     {(marketplaceSyncStates.some(item=>item.status==='failed')||marketplaceSyncStates.some(item=>item.status==='pending'))&&<details className="marketplace-sync-status">
       <summary>وضعیت همگام‌سازی دهات · {marketplaceSyncStates.filter(item=>item.status==='failed').length} ناموفق · {marketplaceSyncStates.filter(item=>item.status==='pending').length} در حال انجام</summary>
