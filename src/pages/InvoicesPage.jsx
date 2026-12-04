@@ -202,6 +202,7 @@ export default function InvoicesPage() {
   const [success,setSuccess]=useState('');
   const [syncDiagnostics,setSyncDiagnostics]=useState(null);
   const [syncPanelOpen,setSyncPanelOpen]=useState(false);
+  const [marketplaceFilters,setMarketplaceFilters]=useState({dateFrom:'',dateTo:'',invoiceNumber:'',status:'',customer:''});
   const [traceOrderNumber,setTraceOrderNumber]=useState('');
   const [traceDetails,setTraceDetails]=useState(null);
   const [traceLoading,setTraceLoading]=useState(false);
@@ -692,9 +693,36 @@ export default function InvoicesPage() {
       return new Date(a.createdAt||0).getTime()-new Date(b.createdAt||0).getTime();
     });
   },[invoices]);
+  const marketplaceCustomerOptions=useMemo(()=>{
+    const names=new Set(marketplaceInvoices.map(invoice=>
+      String(invoice.marketplaceSource?.buyerName||invoice.customerSnapshot?.displayName||'').trim()
+    ).filter(Boolean));
+    return [...names].sort((a,b)=>a.localeCompare(b,'fa'));
+  },[marketplaceInvoices]);
+  const filteredMarketplaceInvoices=useMemo(()=>{
+    const invoiceNumberTerm=normalizeProductSearch(marketplaceFilters.invoiceNumber);
+    return marketplaceInvoices.filter(invoice=>{
+      const createdAt=new Date(invoice.createdAt);
+      const dateKey=Number.isNaN(createdAt.getTime())?'':[
+        createdAt.getFullYear(),
+        String(createdAt.getMonth()+1).padStart(2,'0'),
+        String(createdAt.getDate()).padStart(2,'0'),
+      ].join('-');
+      if(marketplaceFilters.dateFrom&&(!dateKey||dateKey<marketplaceFilters.dateFrom))return false;
+      if(marketplaceFilters.dateTo&&(!dateKey||dateKey>marketplaceFilters.dateTo))return false;
+      if(invoiceNumberTerm&&!normalizeProductSearch(invoice.number).includes(invoiceNumberTerm))return false;
+      if(marketplaceFilters.status&&invoice.status!==marketplaceFilters.status)return false;
+      if(marketplaceFilters.customer){
+        const customer=String(invoice.marketplaceSource?.buyerName||invoice.customerSnapshot?.displayName||'').trim();
+        if(customer!==marketplaceFilters.customer)return false;
+      }
+      return true;
+    });
+  },[marketplaceInvoices,marketplaceFilters]);
   const marketplaceColumns=[
-    {key:'orderNumber',label:'شماره سفارش دهات',render:r=><div><strong className="table-primary" dir="ltr">{r.marketplaceSource?.orderNumber||'—'}</strong><small className="table-subtext">{r.number}</small></div>},
-    {key:'buyer',label:'خریدار',render:r=>r.marketplaceSource?.buyerName||'مشتری دهات'},
+    {key:'orderNumber',label:'شماره سفارش دهات',render:r=><strong className="table-primary" dir="ltr">{r.marketplaceSource?.orderNumber||'—'}</strong>},
+    {key:'invoiceNumber',label:'شماره فاکتور',render:r=><strong dir="ltr">{r.number||'—'}</strong>},
+    {key:'buyer',label:'مشتری',render:r=>r.marketplaceSource?.buyerName||r.customerSnapshot?.displayName||'مشتری دهات'},
     {key:'priority',label:'اولویت مشتری',render:r=>{
       const priority=marketplacePriorityOf(r.marketplaceSource);
       const variant=priority==='urgent'?'status-issued':priority==='high'?'status-draft':'status-paid';
@@ -714,6 +742,7 @@ export default function InvoicesPage() {
     {key:'date',label:'تاریخ ثبت',render:r=>formatDate(r.createdAt)},
     {key:'total',label:'مبلغ سفارش',render:r=><strong>{formatMoney(r.totalMinor,'IRR')}</strong>},
     {key:'payout',label:'خالص پس از پورسانت',render:r=>formatMoney(r.marketplaceSource?.payoutAmountMinor??r.totalMinor,'IRR')},
+    {key:'invoiceStatus',label:'وضعیت فاکتور',render:r=><span className={`status-pill status-${r.status}`}>{statusLabel(r.status)}</span>},
     {key:'fulfillment',label:'مرحله سفارش',render:r=><span className={'status-pill '+(r.marketplaceSource?.settlementStatus==='settled'?'status-paid':r.marketplaceSource?.fulfillmentStatus==='pending'?'status-draft':'status-issued')}>{marketplaceStatusLabel(r.marketplaceSource)}</span>},
     {key:'actions',label:'عملیات',render:r=>{
       const stage=r.marketplaceSource?.fulfillmentStatus||'pending';
@@ -865,7 +894,55 @@ export default function InvoicesPage() {
         <div className="filter-label"><Truck size={18}/><span>سفارش‌های بازارگاه دهات</span></div>
         <span className="muted-text">تسویه فقط پس از تأیید تحویل نهایی انجام می‌شود.</span>
       </div>
-      <DataTable columns={marketplaceColumns} rows={marketplaceInvoices} loading={loading} search={search} onSearch={setSearch} empty="سفارشی از بازارگاه دهات برای این کسب‌وکار ثبت نشده است."/>
+      <div className="marketplace-order-filters">
+        <label className="marketplace-order-filter-field">
+          <span>از تاریخ ثبت</span>
+          <input type="date" value={marketplaceFilters.dateFrom} max={marketplaceFilters.dateTo||undefined}
+            onChange={event=>setMarketplaceFilters(current=>({...current,dateFrom:event.target.value}))}/>
+        </label>
+        <label className="marketplace-order-filter-field">
+          <span>تا تاریخ ثبت</span>
+          <input type="date" value={marketplaceFilters.dateTo} min={marketplaceFilters.dateFrom||undefined}
+            onChange={event=>setMarketplaceFilters(current=>({...current,dateTo:event.target.value}))}/>
+        </label>
+        <label className="marketplace-order-filter-field">
+          <span>شماره فاکتور</span>
+          <input type="search" dir="ltr" value={marketplaceFilters.invoiceNumber}
+            placeholder="جستجوی شماره فاکتور"
+            onChange={event=>setMarketplaceFilters(current=>({...current,invoiceNumber:event.target.value}))}/>
+        </label>
+        <label className="marketplace-order-filter-field">
+          <span>وضعیت فاکتور</span>
+          <select value={marketplaceFilters.status}
+            onChange={event=>setMarketplaceFilters(current=>({...current,status:event.target.value}))}>
+            <option value="">همه وضعیت‌ها</option>
+            <option value="draft">پیش‌نویس</option>
+            <option value="issuing">در حال صدور</option>
+            <option value="issued">صادرشده</option>
+            <option value="partially_paid">پرداخت جزئی</option>
+            <option value="paid">تسویه‌شده</option>
+            <option value="void">باطل‌شده</option>
+          </select>
+        </label>
+        <label className="marketplace-order-filter-field">
+          <span>مشتری</span>
+          <select value={marketplaceFilters.customer}
+            onChange={event=>setMarketplaceFilters(current=>({...current,customer:event.target.value}))}>
+            <option value="">همه مشتریان</option>
+            {marketplaceCustomerOptions.map(customer=><option key={customer} value={customer}>{customer}</option>)}
+          </select>
+        </label>
+        <div className="marketplace-order-filter-actions">
+          <button type="button" className="button button-small button-ghost"
+            onClick={()=>setMarketplaceFilters({dateFrom:'',dateTo:'',invoiceNumber:'',status:'',customer:''})}
+            disabled={!Object.values(marketplaceFilters).some(Boolean)}>
+            پاک‌کردن فیلترها
+          </button>
+          <span>{formatNumber(filteredMarketplaceInvoices.length,0)} سفارش</span>
+        </div>
+      </div>
+      <DataTable columns={marketplaceColumns} rows={filteredMarketplaceInvoices} loading={loading}
+        empty="سفارشی با فیلترهای انتخاب‌شده پیدا نشد."/>
     </>}
     {invoiceView==='purchase'&&<>
       <div className="filter-row">
