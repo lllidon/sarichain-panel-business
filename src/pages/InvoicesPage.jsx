@@ -503,7 +503,8 @@ export default function InvoicesPage() {
         status:target,
         ...(target==='accepted'&&schedule? schedule : {}),
       });
-      setSuccess(target==='accepted'?'سفارش تأیید شد و زمان بارگیری ثبت شد.':target==='preparing'?'آماده‌سازی سفارش آغاز شد.':'سفارش برای دریافت راننده آماده شد.');
+      const wasAccepted=row.marketplaceSource?.fulfillmentStatus==='accepted';
+      setSuccess(target==='accepted'?(wasAccepted?'زمان بارگیری سفارش ثبت شد.':'سفارش تأیید شد و زمان بارگیری ثبت شد.'):target==='preparing'?'آماده‌سازی سفارش آغاز شد.':'سفارش برای دریافت راننده آماده شد.');
       await load();
       return true;
     }catch(err){
@@ -589,9 +590,11 @@ export default function InvoicesPage() {
     {key:'actions',label:'عملیات',render:r=>{
       const stage=r.marketplaceSource?.fulfillmentStatus||'pending';
       const target=stage==='pending'?'accepted':stage==='accepted'?'preparing':stage==='preparing'?'ready':null;
-      const label=stage==='pending'?'تأیید سفارش و تعیین بارگیری':stage==='accepted'?'شروع آماده‌سازی':stage==='preparing'?'آماده بارگیری':null;
+      const hasLoadingSchedule=Boolean(r.marketplaceSource?.businessLoadingSchedule?.loadingDate);
+      const needsSchedule=stage==='accepted'&&!hasLoadingSchedule;
+      const label=stage==='pending'?'تأیید سفارش و تعیین بارگیری':needsSchedule?'تعیین زمان بارگیری':stage==='accepted'?'شروع آماده‌سازی':stage==='preparing'?'آماده بارگیری':null;
       return <div className="row-actions">
-        {target&&can('invoices.issue')&&<button className="button button-small button-soft" onClick={()=>stage==='pending'?openMarketplaceAcceptance(r):updateMarketplaceFulfillment(r,target)} disabled={processingInvoiceId===getId(r)}>{processingInvoiceId===getId(r)?'در حال ثبت...':label}</button>}
+        {target&&can('invoices.issue')&&<button className="button button-small button-soft" onClick={()=>stage==='pending'||needsSchedule?openMarketplaceAcceptance(r):updateMarketplaceFulfillment(r,target)} disabled={processingInvoiceId===getId(r)}>{processingInvoiceId===getId(r)?'در حال ثبت...':label}</button>}
         <button className="icon-button" title="مشاهده جزئیات فاکتور" onClick={()=>openInvoiceDetails(r)}><Printer size={16}/></button>
       </div>;
     }},
@@ -723,7 +726,9 @@ export default function InvoicesPage() {
       </div>
       <DataTable columns={purchaseColumns} rows={purchaseInvoices} loading={loading} search={search} onSearch={setSearch} empty="فاکتور خریدی ثبت نشده است."/>
     </>}
-    <Modal open={modal==='marketplace-accept'} onClose={()=>setModal('')} title="تأیید سفارش و تعیین زمان بارگیری" description="زمان انتخابی مشتری را بررسی کنید و زمان آماده‌سازی برای دریافت کالا را ثبت کنید.">
+    <Modal open={modal==='marketplace-accept'} onClose={()=>setModal('')}
+      title={marketplaceAcceptance.invoice?.marketplaceSource?.fulfillmentStatus==='accepted'?'تعیین زمان بارگیری':'تأیید سفارش و تعیین زمان بارگیری'}
+      description="زمان انتخابی مشتری را بررسی کنید و زمان بارگیری را ثبت کنید.">
       {marketplaceAcceptance.invoice&&<form className="form-layout" onSubmit={confirmMarketplaceAcceptance}>
         <section className="form-full invoice-cart-summary">
           <div className="invoice-cart-summary-heading"><strong>درخواست مشتری</strong></div>
@@ -736,7 +741,7 @@ export default function InvoicesPage() {
         <FormField label="تاریخ بارگیری" name="marketplace-loading-date" type="date"
           value={marketplaceAcceptance.loadingDate}
           min={tehranToday()}
-          max={marketplaceAcceptance.invoice.marketplaceSource?.customerDeliveryPreference?.dispatchDate||undefined}
+          max={marketplaceAcceptance.invoice.marketplaceSource?.customerDeliveryPreference?.dispatchDate&&marketplaceAcceptance.invoice.marketplaceSource.customerDeliveryPreference.dispatchDate>=tehranToday()?marketplaceAcceptance.invoice.marketplaceSource.customerDeliveryPreference.dispatchDate:undefined}
           onChange={value=>setMarketplaceAcceptance(current=>({...current,loadingDate:value}))} required/>
         <FormField label="بازه زمانی بارگیری" name="marketplace-loading-slot" value={marketplaceAcceptance.loadingSlot}
           options={[{value:'morning',label:'۹ تا ۱۲'},{value:'afternoon',label:'۱۲ تا ۱۵'},{value:'evening',label:'۱۵ تا ۱۸'}]}
