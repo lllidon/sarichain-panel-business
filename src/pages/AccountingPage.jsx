@@ -15,7 +15,7 @@ export default function AccountingPage(){
   const [trial,setTrial]=useState({items:[],totalDebitMinor:0,totalCreditMinor:0,isBalanced:true});
   const [balances,setBalances]=useState([]);
   const [customers,setCustomers]=useState([]);
-  const [financialSummary,setFinancialSummary]=useState({walletBalanceMinor:0,accountBalanceMinor:0,pendingSettlementMinor:0,pendingSettlementCount:0,settledMarketplaceTotalMinor:0});
+  const [financialSummary,setFinancialSummary]=useState({walletBalanceMinor:0,accountBalanceMinor:0,pendingSettlementGrossMinor:0,pendingCommissionMinor:0,pendingSettlementMinor:0,pendingSettlementCount:0,settledMarketplaceTotalMinor:0,settledCommissionMinor:0,settledMarketplaceCount:0});
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
 
@@ -73,12 +73,18 @@ export default function AccountingPage(){
   return <>
     <PageHeader eyebrow="دفتر مالی" title="حسابداری" description="سرفصل‌ها و اسناد دوبل ایجادشده توسط عملیات فروش و دریافت وجه را بررسی کنید."/>
     <ErrorBanner>{error}</ErrorBanner>
-    <div className="accounting-summary financial-wallet-summary">
-      <div className="summary-box"><div className="summary-icon"><Wallet size={19}/></div><div><span>کیف پول ریالی دهات</span><strong className="positive-text">{formatMoney(financialSummary.walletBalanceMinor,'IRR')}</strong></div></div>
-      <div className="summary-box"><div className="summary-icon"><Landmark size={19}/></div><div><span>مانده حساب دریافتنی</span><strong>{formatMoney(financialSummary.accountBalanceMinor,'IRR')}</strong></div></div>
-      <div className="summary-box"><div className="summary-icon"><Clock3 size={19}/></div><div><span>در انتظار تسویه پس از تحویل</span><strong>{formatMoney(financialSummary.pendingSettlementMinor,'IRR')}</strong><small>{new Intl.NumberFormat('fa-IR').format(financialSummary.pendingSettlementCount||0)} سفارش</small></div></div>
-    </div>
-    <div className="accounting-note">کیف پول فقط پس از تأیید تحویل نهایی شارژ می‌شود. سفارش‌های در حال آماده‌سازی یا ارسال، در مبلغ قابل برداشت محاسبه نشده‌اند.</div>
+    <section className="marketplace-financial-overview">
+      <header><div><strong>وضعیت مالی سفارش‌های دهات</strong><small>مبالغ به ریال · واریز کیف پول فقط پس از تأیید تحویل نهایی</small></div><span className="source-pill">تسویه خودکار</span></header>
+      <div className="accounting-summary financial-wallet-summary">
+        <div className="summary-box"><div className="summary-icon"><Wallet size={19}/></div><div><span>کیف پول قابل استفاده</span><strong className="positive-text">{formatMoney(financialSummary.walletBalanceMinor,'IRR')}</strong></div></div>
+        <div className="summary-box"><div className="summary-icon"><Landmark size={19}/></div><div><span>مانده حساب دریافتنی</span><strong>{formatMoney(financialSummary.accountBalanceMinor,'IRR')}</strong><small>مطالبات ثبت‌شده در دفتر حسابداری</small></div></div>
+        <div className="summary-box"><div className="summary-icon"><Clock3 size={19}/></div><div><span>خالص در انتظار تسویه</span><strong>{formatMoney(financialSummary.pendingSettlementMinor,'IRR')}</strong><small>{new Intl.NumberFormat('fa-IR').format(financialSummary.pendingSettlementCount||0)} سفارش تأییدشده</small></div></div>
+        <div className="summary-box"><div className="summary-icon"><Receipt size={19}/></div><div><span>مبلغ ناخالص در انتظار تسویه</span><strong>{formatMoney(financialSummary.pendingSettlementGrossMinor,'IRR')}</strong></div></div>
+        <div className="summary-box"><div className="summary-icon"><Scale size={19}/></div><div><span>پورسانت سفارش‌های در انتظار</span><strong>{formatMoney(financialSummary.pendingCommissionMinor,'IRR')}</strong></div></div>
+        <div className="summary-box"><div className="summary-icon"><CheckCircle2 size={19}/></div><div><span>خالص تسویه‌شده تا امروز</span><strong className="positive-text">{formatMoney(financialSummary.settledMarketplaceTotalMinor,'IRR')}</strong><small>{new Intl.NumberFormat('fa-IR').format(financialSummary.settledMarketplaceCount||0)} سفارش · پورسانت: {formatMoney(financialSummary.settledCommissionMinor,'IRR')}</small></div></div>
+      </div>
+      <div className="accounting-note">مبلغ ناخالص، پورسانت و خالص قابل دریافت جداگانه نمایش داده می‌شوند. سفارش‌های در انتظار تأیید فروشنده هنوز طلب قطعی نیستند و در مبلغ خالص در انتظار تسویه محاسبه نمی‌شوند. برداشت از کیف پول نیز مستقل از تسویه فاکتور است.</div>
+    </section>
     <div className="accounting-summary">
       <div className="summary-box"><div className="summary-icon"><BookOpen size={19}/></div><div><span>تعداد اسناد روزنامه</span><strong>{new Intl.NumberFormat('fa-IR').format(journals.length)}</strong></div></div>
       <div className="summary-box"><div className="summary-icon"><Scale size={19}/></div><div><span>جمع بدهکار تراز</span><strong>{formatMoney(trial.totalDebitMinor)}</strong></div></div>
