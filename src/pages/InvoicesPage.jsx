@@ -50,6 +50,91 @@ function normalizeProductSearch(value){
     .replace(/ك/g,'ک');
 }
 
+function normalizeDateDigits(value){
+  return String(value??'')
+    .replace(/[۰-۹]/g,digit=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g,digit=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[.\-]/g,'/')
+    .trim();
+}
+
+function jalaliDateToGregorianKey(value){
+  const normalized=normalizeDateDigits(value);
+  if(!normalized)return null;
+  const match=normalized.match(/^(\\d{4})\\/(\\d{1,2})\\/(\\d{1,2})$/);
+  if(!match)return null;
+  const jy=Number(match[1]);
+  const jm=Number(match[2]);
+  const jd=Number(match[3]);
+  if(jy<1300||jy>1500||jm<1||jm>12||jd<1||jd>31)return null;
+
+  const jalaliYear=jy+1595;
+  let days=-355668+(365*jalaliYear)+Math.floor(jalaliYear/33)*8
+    +Math.floor(((jalaliYear%33)+3)/4)+jd
+    +(jm<7?(jm-1)*31:((jm-7)*30+186));
+  let gy=400*Math.floor(days/146097);
+  days%=146097;
+  if(days>36524){
+    gy+=100*Math.floor(--days/36524);
+    days%=36524;
+    if(days>=365)days++;
+  }
+  gy+=4*Math.floor(days/1461);
+  days%=1461;
+  if(days>365){
+    gy+=Math.floor((days-1)/365);
+    days=(days-1)%365;
+  }
+  let gd=days+1;
+  const leap=gy%4===0&&(gy%100!==0||gy%400===0);
+  const monthDays=[0,31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+  let gm=1;
+  while(gm<=12&&gd>monthDays[gm]){
+    gd-=monthDays[gm];
+    gm++;
+  }
+  if(gm>12)return null;
+
+  const date=new Date(Date.UTC(gy,gm-1,gd,12));
+  const parts=new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn',{
+    timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',
+  }).formatToParts(date);
+  const parsed=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+  if(Number(parsed.year)!==jy||Number(parsed.month)!==jm||Number(parsed.day)!==jd)return null;
+  return [gy,String(gm).padStart(2,'0'),String(gd).padStart(2,'0')].join('-');
+}
+
+function gregorianDateKey(value){
+  if(!value)return null;
+  const date=new Date(value);
+  if(Number.isNaN(date.getTime()))return null;
+  const parts=new Intl.DateTimeFormat('en-CA',{
+    timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',
+  }).formatToParts(date);
+  const parsed=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+  return [parsed.year,parsed.month,parsed.day].join('-');
+}
+
+function JalaliDateInput({label,value,onChange}){
+  const isValid=!value||Boolean(jalaliDateToGregorianKey(value));
+  return <label className="marketplace-order-filter-field jalali-date-filter">
+    <span>{label}</span>
+    <input
+      type="text"
+      inputMode="numeric"
+      dir="ltr"
+      value={value}
+      maxLength={10}
+      placeholder="۱۴۰۵/۰۹/۱۳"
+      title="تاریخ شمسی به شکل سال/ماه/روز"
+      aria-label={label}
+      aria-invalid={!isValid}
+      onChange={event=>onChange(event.target.value)}
+    />
+    {!isValid&&<small className="jalali-date-error">تاریخ شمسی معتبر وارد کنید</small>}
+  </label>;
+}
+
 function productSearchLabel(product){
   return [product?.name,product?.sku].filter(Boolean).join(' · ');
 }
@@ -203,6 +288,7 @@ export default function InvoicesPage() {
   const [syncDiagnostics,setSyncDiagnostics]=useState(null);
   const [syncPanelOpen,setSyncPanelOpen]=useState(false);
   const [marketplaceFilters,setMarketplaceFilters]=useState({dateFrom:'',dateTo:'',invoiceNumber:'',status:'',customer:''});
+  const [salesFilters,setSalesFilters]=useState({dateFrom:'',dateTo:'',invoiceNumber:'',customer:''});
   const [traceOrderNumber,setTraceOrderNumber]=useState('');
   const [traceDetails,setTraceDetails]=useState(null);
   const [traceLoading,setTraceLoading]=useState(false);
@@ -693,6 +779,28 @@ export default function InvoicesPage() {
       return new Date(a.createdAt||0).getTime()-new Date(b.createdAt||0).getTime();
     });
   },[invoices]);
+  const salesCustomerOptions=useMemo(()=>{
+    const names=new Set([
+      ...customers.map(customer=>String(customer.displayName||'').trim()),
+      ...invoices.filter(invoice=>invoice.marketplaceSource?.provider!=='dehaat')
+        .map(invoice=>String(invoice.customerSnapshot?.displayName||'').trim()),
+    ].filter(Boolean));
+    return [...names].sort((a,b)=>a.localeCompare(b,'fa'));
+  },[customers,invoices]);
+  const filteredSalesInvoices=useMemo(()=>{
+    const dateFrom=jalaliDateToGregorianKey(salesFilters.dateFrom);
+    const dateTo=jalaliDateToGregorianKey(salesFilters.dateTo);
+    const invoiceNumberTerm=normalizeProductSearch(salesFilters.invoiceNumber);
+    return invoices.filter(invoice=>{
+      if(invoice.marketplaceSource?.provider==='dehaat')return false;
+      const dateKey=gregorianDateKey(invoice.createdAt);
+      if(dateFrom&&(!dateKey||dateKey<dateFrom))return false;
+      if(dateTo&&(!dateKey||dateKey>dateTo))return false;
+      if(invoiceNumberTerm&&!normalizeProductSearch(invoice.number).includes(invoiceNumberTerm))return false;
+      if(salesFilters.customer&&String(invoice.customerSnapshot?.displayName||'').trim()!==salesFilters.customer)return false;
+      return true;
+    });
+  },[invoices,salesFilters]);
   const marketplaceCustomerOptions=useMemo(()=>{
     const names=new Set(marketplaceInvoices.map(invoice=>
       String(invoice.marketplaceSource?.buyerName||invoice.customerSnapshot?.displayName||'').trim()
@@ -701,15 +809,12 @@ export default function InvoicesPage() {
   },[marketplaceInvoices]);
   const filteredMarketplaceInvoices=useMemo(()=>{
     const invoiceNumberTerm=normalizeProductSearch(marketplaceFilters.invoiceNumber);
+    const dateFrom=jalaliDateToGregorianKey(marketplaceFilters.dateFrom);
+    const dateTo=jalaliDateToGregorianKey(marketplaceFilters.dateTo);
     return marketplaceInvoices.filter(invoice=>{
-      const createdAt=new Date(invoice.createdAt);
-      const dateKey=Number.isNaN(createdAt.getTime())?'':[
-        createdAt.getFullYear(),
-        String(createdAt.getMonth()+1).padStart(2,'0'),
-        String(createdAt.getDate()).padStart(2,'0'),
-      ].join('-');
-      if(marketplaceFilters.dateFrom&&(!dateKey||dateKey<marketplaceFilters.dateFrom))return false;
-      if(marketplaceFilters.dateTo&&(!dateKey||dateKey>marketplaceFilters.dateTo))return false;
+      const dateKey=gregorianDateKey(invoice.createdAt);
+      if(dateFrom&&(!dateKey||dateKey<dateFrom))return false;
+      if(dateTo&&(!dateKey||dateKey>dateTo))return false;
       if(invoiceNumberTerm&&!normalizeProductSearch(invoice.number).includes(invoiceNumberTerm))return false;
       if(marketplaceFilters.status&&invoice.status!==marketplaceFilters.status)return false;
       if(marketplaceFilters.customer){
@@ -786,7 +891,6 @@ export default function InvoicesPage() {
       <div className="filter-row">
         <div className="filter-label"><Receipt size={18}/><span>دفتر فروش و فاکتورها</span></div>
         <div className="invoice-filter-actions">
-          <select value={status} onChange={e=>setStatus(e.target.value)} aria-label="فیلتر وضعیت فاکتورها"><option value="">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="issuing">در حال صدور</option><option value="issued">صادرشده</option><option value="partially_paid">پرداخت جزئی</option><option value="paid">تسویه‌شده</option><option value="void">باطل‌شده</option></select>
           <button
             type="button"
             className={syncPanelOpen?'marketplace-sync-accordion-trigger is-open':'marketplace-sync-accordion-trigger'}
@@ -797,6 +901,40 @@ export default function InvoicesPage() {
             <span>همگام‌سازی دهات</span>
             <ChevronDown size={15}/>
           </button>
+        </div>
+      </div>
+      <div className="marketplace-order-filters sales-invoice-filters">
+        <JalaliDateInput label="از تاریخ" value={salesFilters.dateFrom}
+          onChange={value=>setSalesFilters(current=>({...current,dateFrom:value}))}/>
+        <JalaliDateInput label="تا تاریخ" value={salesFilters.dateTo}
+          onChange={value=>setSalesFilters(current=>({...current,dateTo:value}))}/>
+        <label className="marketplace-order-filter-field">
+          <span>شماره فاکتور</span>
+          <input type="search" dir="ltr" value={salesFilters.invoiceNumber}
+            placeholder="جستجوی شماره فاکتور"
+            onChange={event=>setSalesFilters(current=>({...current,invoiceNumber:event.target.value}))}/>
+        </label>
+        <label className="marketplace-order-filter-field">
+          <span>وضعیت فاکتور</span>
+          <select value={status} onChange={event=>setStatus(event.target.value)} aria-label="فیلتر وضعیت فاکتورها">
+            <option value="">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="issuing">در حال صدور</option><option value="issued">صادرشده</option><option value="partially_paid">پرداخت جزئی</option><option value="paid">تسویه‌شده</option><option value="void">باطل‌شده</option>
+          </select>
+        </label>
+        <label className="marketplace-order-filter-field">
+          <span>مشتری</span>
+          <select value={salesFilters.customer}
+            onChange={event=>setSalesFilters(current=>({...current,customer:event.target.value}))}>
+            <option value="">همه مشتریان</option>
+            {salesCustomerOptions.map(customer=><option key={customer} value={customer}>{customer}</option>)}
+          </select>
+        </label>
+        <div className="marketplace-order-filter-actions">
+          <button type="button" className="button button-small button-ghost"
+            onClick={()=>{setSalesFilters({dateFrom:'',dateTo:'',invoiceNumber:'',customer:''});setStatus('');}}
+            disabled={!Object.values(salesFilters).some(Boolean)&&!status}>
+            پاک‌کردن فیلترها
+          </button>
+          <span>{formatNumber(filteredSalesInvoices.length,0)} فاکتور</span>
         </div>
       </div>
       <div
@@ -887,7 +1025,7 @@ export default function InvoicesPage() {
           </section>
         </div>
       </div>
-      <DataTable columns={columns} rows={invoices} loading={loading} search={search} onSearch={setSearch} empty="فاکتوری برای نمایش وجود ندارد."/>
+      <DataTable columns={columns} rows={filteredSalesInvoices} loading={loading} search={search} onSearch={setSearch} empty="فاکتوری با فیلترهای انتخاب‌شده پیدا نشد."/>
     </>}
     {invoiceView==='marketplace'&&<>
       <div className="filter-row">
@@ -895,16 +1033,10 @@ export default function InvoicesPage() {
         <span className="muted-text">تسویه فقط پس از تأیید تحویل نهایی انجام می‌شود.</span>
       </div>
       <div className="marketplace-order-filters">
-        <label className="marketplace-order-filter-field">
-          <span>از تاریخ ثبت</span>
-          <input type="date" value={marketplaceFilters.dateFrom} max={marketplaceFilters.dateTo||undefined}
-            onChange={event=>setMarketplaceFilters(current=>({...current,dateFrom:event.target.value}))}/>
-        </label>
-        <label className="marketplace-order-filter-field">
-          <span>تا تاریخ ثبت</span>
-          <input type="date" value={marketplaceFilters.dateTo} min={marketplaceFilters.dateFrom||undefined}
-            onChange={event=>setMarketplaceFilters(current=>({...current,dateTo:event.target.value}))}/>
-        </label>
+        <JalaliDateInput label="از تاریخ ثبت" value={marketplaceFilters.dateFrom}
+          onChange={value=>setMarketplaceFilters(current=>({...current,dateFrom:value}))}/>
+        <JalaliDateInput label="تا تاریخ ثبت" value={marketplaceFilters.dateTo}
+          onChange={value=>setMarketplaceFilters(current=>({...current,dateTo:value}))}/>
         <label className="marketplace-order-filter-field">
           <span>شماره فاکتور</span>
           <input type="search" dir="ltr" value={marketplaceFilters.invoiceNumber}
