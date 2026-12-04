@@ -61,7 +61,7 @@ function normalizeDateDigits(value){
 function jalaliDateToGregorianKey(value){
   const normalized=normalizeDateDigits(value);
   if(!normalized)return null;
-  const match=normalized.match(/^(\\d{4})\\/(\\d{1,2})\\/(\\d{1,2})$/);
+  const match=normalized.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
   if(!match)return null;
   const jy=Number(match[1]);
   const jm=Number(match[2]);
