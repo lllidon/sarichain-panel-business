@@ -33,7 +33,7 @@
   position: absolute;
   z-index: 1;
   top: 50%;
-  right: 12px;
+  left: 12px;
   color: #718477;
   pointer-events: none;
   transform: translateY(-50%);
@@ -43,7 +43,7 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding-inline: 38px 12px;
+  padding-inline: 12px 38px;
   direction: rtl;
   text-align: right;
 }
@@ -131,6 +131,90 @@
 
 @media (prefers-reduced-motion: reduce) {
   .invoice-product-search-option {
+    transition: none;
+  }
+}
+
+.invoice-filter-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.marketplace-sync-accordion-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid #dce8df;
+  border-radius: 9px;
+  color: #286b47;
+  background: #fff;
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 750;
+  white-space: nowrap;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
+}
+
+.marketplace-sync-accordion-trigger:hover,
+.marketplace-sync-accordion-trigger.is-open {
+  border-color: #b8d3c0;
+  color: #175a39;
+  background: #edf6ef;
+}
+
+.marketplace-sync-accordion-trigger > svg {
+  transition: transform .2s ease;
+}
+
+.marketplace-sync-accordion-trigger.is-open > svg {
+  transform: rotate(180deg);
+}
+
+.marketplace-order-trace-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin: 0;
+  opacity: 0;
+  transition: grid-template-rows .24s ease, opacity .18s ease, margin .24s ease;
+}
+
+.marketplace-order-trace-accordion.is-open {
+  grid-template-rows: 1fr;
+  margin: 0 0 18px;
+  opacity: 1;
+}
+
+.marketplace-order-trace-accordion-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.marketplace-order-trace-accordion .marketplace-order-trace {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .invoice-filter-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .invoice-filter-actions select {
+    flex: 1 1 145px;
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketplace-sync-accordion-trigger,
+  .marketplace-sync-accordion-trigger > svg,
+  .marketplace-order-trace-accordion {
     transition: none;
   }
 }
