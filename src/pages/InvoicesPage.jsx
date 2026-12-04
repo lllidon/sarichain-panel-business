@@ -457,8 +457,8 @@ export default function InvoicesPage() {
   ];
 
   const columns=[
-    {key:'number',label:'شماره فاکتور',render:r=><strong className="table-primary">{r.number}</strong>},
-    {key:'customer',label:'مشتری',render:r=>r.customerSnapshot?.displayName||'—'},
+    {key:'number',label:'شماره فاکتور',render:r=><div className="invoice-number-cell"><strong className="table-primary">{r.number}</strong>{r.marketplaceSource?.provider==='dehaat'&&<span className="source-pill">از دهات</span>}</div>},
+    {key:'customer',label:'مشتری',render:r=><div>{r.marketplaceSource?.provider==='dehaat'?(r.marketplaceSource.buyerName||'مشتری دهات'):(r.customerSnapshot?.displayName||'—')}{r.marketplaceSource?.provider==='dehaat'&&<small className="invoice-source-subtext">سفارش {r.marketplaceSource.orderNumber}</small>}</div>},
     {key:'date',label:'تاریخ',render:r=>formatDate(r.createdAt)},
     {key:'total',label:'مبلغ کل',render:r=>formatMoney(r.totalMinor,r.currencyCode)},
     {key:'paid',label:'دریافتی',render:r=><span className="positive-text">{formatMoney(r.paidMinor,r.currencyCode)}</span>},
@@ -576,6 +576,7 @@ export default function InvoicesPage() {
             <div>
               <span className="invoice-document-eyebrow">دهات · پنل کسب‌وکار</span>
               <h1>فاکتور فروش</h1>
+              {invoiceDetails.marketplaceSource?.provider==='dehaat'&&<span className="source-pill">سفارش بازارگاه دهات</span>}
               <span className={`status-pill status-${invoiceDetails.status}`}>{statusLabel(invoiceDetails.status)}</span>
             </div>
             <div className="invoice-document-number">
@@ -585,7 +586,12 @@ export default function InvoicesPage() {
             </div>
           </header>
           <section className="invoice-document-meta">
-            <div><span>مشتری</span><strong>{invoiceDetails.customerSnapshot?.displayName||'—'}</strong></div>
+            <div><span>مشتری / طرف حساب</span><strong>{invoiceDetails.customerSnapshot?.displayName||'—'}</strong></div>
+            {invoiceDetails.marketplaceSource?.provider==='dehaat'&&<>
+              <div><span>شماره سفارش دهات</span><strong>{invoiceDetails.marketplaceSource.orderNumber}</strong></div>
+              <div><span>خریدار در دهات</span><strong>{invoiceDetails.marketplaceSource.buyerName||'—'}</strong></div>
+              <div><span>وضعیت پرداخت</span><strong>کارسا در حساب واسط دهات</strong></div>
+            </>}
             {invoiceDetails.customerSnapshot?.phone&&<div><span>تلفن</span><strong>{invoiceDetails.customerSnapshot.phone}</strong></div>}
             {invoiceDetails.customerSnapshot?.nationalId&&<div><span>شناسه ملی</span><strong>{invoiceDetails.customerSnapshot.nationalId}</strong></div>}
             {invoiceDetails.customerSnapshot?.economicCode&&<div><span>کد اقتصادی</span><strong>{invoiceDetails.customerSnapshot.economicCode}</strong></div>}
