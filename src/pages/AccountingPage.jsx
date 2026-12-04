@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, CheckCircle2, Scale } from 'lucide-react';
+import { BookOpen, CheckCircle2, Scale, Wallet, Landmark, Clock3 } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDate, formatMoney, getId } from '../lib/format';
 import PageHeader from '../components/PageHeader';
 import DataTable from '../components/DataTable';
 import { ErrorBanner } from '../components/Feedback';
 
-const tabs=[{id:'accounts',label:'سرفصل حساب‌ها'},{id:'journals',label:'اسناد روزنامه'},{id:'trial',label:'تراز آزمایشی'},{id:'customers',label:'مانده مشتریان'}];
+const tabs=[{id:'accounts',label:'سرفصل حساب‌ها'},{id:'journals',label:'اسناد روزنامه'},{id:'trial',label:'تراز آزمایشی'},{id:'customers',label:'مانده مشتریان'},{id:'wallet',label:'کیف پول دهات'}];
 
 export default function AccountingPage(){
   const [tab,setTab]=useState('accounts');
@@ -15,18 +15,19 @@ export default function AccountingPage(){
   const [trial,setTrial]=useState({items:[],totalDebitMinor:0,totalCreditMinor:0,isBalanced:true});
   const [balances,setBalances]=useState([]);
   const [customers,setCustomers]=useState([]);
+  const [financialSummary,setFinancialSummary]=useState({walletBalanceMinor:0,accountBalanceMinor:0,pendingSettlementMinor:0,pendingSettlementCount:0,settledMarketplaceTotalMinor:0});
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
 
   const load=useCallback(async()=>{
     setLoading(true);
     try{
-      const [a,j,t,b,c]=await Promise.all([
+      const [a,j,t,b,c,fs]=await Promise.all([
         api.get('/accounting/accounts'),api.get('/accounting/journals?limit=100'),
         api.get('/accounting/trial-balance'),api.get('/accounting/customer-balances'),
-        api.get('/customers?limit=100'),
+        api.get('/customers?limit=100'),api.get('/accounting/financial-summary'),
       ]);
-      setAccounts(a||[]);setJournals(j.items||[]);setTrial(t||{items:[]});setBalances(b||[]);setCustomers(c.items||[]);setError('');
+      setAccounts(a||[]);setJournals(j.items||[]);setTrial(t||{items:[]});setBalances(b||[]);setCustomers(c.items||[]);setFinancialSummary(fs||{});setError('');
     }catch(err){setError(err.message);}
     finally{setLoading(false);}
   },[]);
@@ -61,9 +62,23 @@ export default function AccountingPage(){
     {key:'balance',label:'مانده',render:r=><strong className={Number(r.balanceMinor)>=0?'negative-text':'positive-text'}>{formatMoney(Math.abs(r.balanceMinor))}</strong>},
   ];
 
+  const walletColumns=[
+    {key:'journalNumber',label:'شماره سند',render:r=><strong className="table-primary">{r.journalNumber}</strong>},
+    {key:'date',label:'تاریخ',render:r=>formatDate(r.createdAt,true)},
+    {key:'description',label:'شرح تراکنش'},
+    {key:'amount',label:'واریز به کیف پول',render:r=>formatMoney((r.lines||[]).filter(line=>line.accountCode==='1110').reduce((sum,line)=>sum+Number(line.debitMinor||0)-Number(line.creditMinor||0),0),'IRR')},
+    {key:'status',label:'وضعیت',render:r=><span className="status-pill status-paid">ثبت‌شده</span>},
+  ];
+
   return <>
     <PageHeader eyebrow="دفتر مالی" title="حسابداری" description="سرفصل‌ها و اسناد دوبل ایجادشده توسط عملیات فروش و دریافت وجه را بررسی کنید."/>
     <ErrorBanner>{error}</ErrorBanner>
+    <div className="accounting-summary financial-wallet-summary">
+      <div className="summary-box"><div className="summary-icon"><Wallet size={19}/></div><div><span>کیف پول ریالی دهات</span><strong className="positive-text">{formatMoney(financialSummary.walletBalanceMinor,'IRR')}</strong></div></div>
+      <div className="summary-box"><div className="summary-icon"><Landmark size={19}/></div><div><span>مانده حساب دریافتنی</span><strong>{formatMoney(financialSummary.accountBalanceMinor,'IRR')}</strong></div></div>
+      <div className="summary-box"><div className="summary-icon"><Clock3 size={19}/></div><div><span>در انتظار تسویه پس از تحویل</span><strong>{formatMoney(financialSummary.pendingSettlementMinor,'IRR')}</strong><small>{new Intl.NumberFormat('fa-IR').format(financialSummary.pendingSettlementCount||0)} سفارش</small></div></div>
+    </div>
+    <div className="accounting-note">کیف پول فقط پس از تأیید تحویل نهایی شارژ می‌شود. سفارش‌های در حال آماده‌سازی یا ارسال، در مبلغ قابل برداشت محاسبه نشده‌اند.</div>
     <div className="accounting-summary">
       <div className="summary-box"><div className="summary-icon"><BookOpen size={19}/></div><div><span>تعداد اسناد روزنامه</span><strong>{new Intl.NumberFormat('fa-IR').format(journals.length)}</strong></div></div>
       <div className="summary-box"><div className="summary-icon"><Scale size={19}/></div><div><span>جمع بدهکار تراز</span><strong>{formatMoney(trial.totalDebitMinor)}</strong></div></div>
@@ -74,6 +89,7 @@ export default function AccountingPage(){
     {tab==='journals'&&<DataTable columns={journalColumns} rows={journals} loading={loading} empty="سند روزنامه‌ای ثبت نشده است."/>}
     {tab==='trial'&&<><div className={`balance-banner ${trial.isBalanced?'balanced':'unbalanced'}`}><span>{trial.isBalanced?'تراز آزمایشی متوازن است.':'اختلاف در جمع بدهکار و بستانکار وجود دارد.'}</span><strong>بدهکار: {formatMoney(trial.totalDebitMinor)} <i/> بستانکار: {formatMoney(trial.totalCreditMinor)}</strong></div><DataTable columns={trialColumns} rows={trial.items||[]} loading={loading} empty="گردش حسابی برای محاسبه تراز وجود ندارد."/></>}
     {tab==='customers'&&<DataTable columns={customerColumns} rows={balances} loading={loading} empty="مانده‌ای برای مشتریان ثبت نشده است."/>}
+    {tab==='wallet'&&<DataTable columns={walletColumns} rows={journals.filter(journal=>journal.sourceType==='marketplace_settlement')} loading={loading} empty="هنوز واریزی از تسویه سفارش‌های دهات ثبت نشده است."/>}
     <div className="accounting-note">اسناد این نسخه به‌صورت خودکار و دوبل هنگام صدور فاکتور و ثبت دریافت وجه ساخته می‌شوند. ویرایش مستقیم اسناد صادرشده در این نسخه فعال نیست.</div>
   </>;
 }
