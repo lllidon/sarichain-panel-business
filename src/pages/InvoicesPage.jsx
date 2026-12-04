@@ -23,6 +23,15 @@ function parseTaxRateBps(value){
 
 const TAX_RATE_STORAGE_KEY='business.invoice.taxRatePercent';
 const DEFAULT_TAX_PERCENT='10';
+const marketplaceSlotLabels={morning:'۹ تا ۱۲',afternoon:'۱۲ تا ۱۵',evening:'۱۵ تا ۱۸'};
+const marketplaceMethodLabels={economy:'ارسال اقتصادی',standard:'ارسال عادی',express:'ارسال سریع',urgent:'ارسال فوری',pickup_at_farm:'دریافت حضوری'};
+const marketplacePriorityLabels={urgent:'فوری',high:'بالا',normal:'عادی',low:'اقتصادی'};
+const marketplacePriorityOf=source=>{
+  if(source?.customerDeliveryPreference?.priority)return source.customerDeliveryPreference.priority;
+  const method=source?.customerDeliveryPreference?.method;
+  return method==='urgent'?'urgent':method==='express'?'high':method==='economy'?'low':'normal';
+};
+const tehranToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 
 function readSavedTaxPercent(){
   try{
@@ -69,6 +78,7 @@ export default function InvoicesPage() {
   const [traceOrderNumber,setTraceOrderNumber]=useState('');
   const [traceDetails,setTraceDetails]=useState(null);
   const [traceLoading,setTraceLoading]=useState(false);
+  const [marketplaceAcceptance,setMarketplaceAcceptance]=useState({invoice:null,loadingDate:'',loadingSlot:'morning'});
 
   const load=useCallback(async()=>{
     setLoading(true);
@@ -468,22 +478,51 @@ export default function InvoicesPage() {
     finally{setSaving(false);}
   }
 
-  async function updateMarketplaceFulfillment(row,target){
+  function openMarketplaceAcceptance(row){
+    const preference=row.marketplaceSource?.customerDeliveryPreference||{};
+    const today=tehranToday();
+    const requestedDate=String(preference.dispatchDate||'');
+    setMarketplaceAcceptance({
+      invoice:row,
+      loadingDate:requestedDate&&requestedDate>=today?requestedDate:today,
+      loadingSlot:preference.slot||'morning',
+    });
+    setError('');
+    setModal('marketplace-accept');
+  }
+
+  async function updateMarketplaceFulfillment(row,target,schedule){
     const invoiceId=getId(row);
     const orderId=String(row.marketplaceSource?.orderId||'');
-    if(!orderId)return;
+    if(!orderId)return false;
     setProcessingInvoiceId(invoiceId);
     setError('');
     setSuccess('');
     try{
-      await api.patch('/marketplace-orders/'+encodeURIComponent(orderId)+'/fulfillment',{status:target});
-      setSuccess(target==='accepted'?'سفارش تأیید شد و برای آماده‌سازی ثبت شد.':target==='preparing'?'آماده‌سازی سفارش آغاز شد.':'سفارش برای دریافت راننده آماده شد.');
+      await api.patch('/marketplace-orders/'+encodeURIComponent(orderId)+'/fulfillment',{
+        status:target,
+        ...(target==='accepted'&&schedule? schedule : {}),
+      });
+      setSuccess(target==='accepted'?'سفارش تأیید شد و زمان بارگیری ثبت شد.':target==='preparing'?'آماده‌سازی سفارش آغاز شد.':'سفارش برای دریافت راننده آماده شد.');
       await load();
+      return true;
     }catch(err){
       setError(err.message||'به‌روزرسانی وضعیت سفارش ناموفق بود.');
+      return false;
     }finally{
       setProcessingInvoiceId('');
     }
+  }
+
+  async function confirmMarketplaceAcceptance(event){
+    event.preventDefault();
+    const row=marketplaceAcceptance.invoice;
+    if(!row||!marketplaceAcceptance.loadingDate||!marketplaceAcceptance.loadingSlot)return;
+    const saved=await updateMarketplaceFulfillment(row,'accepted',{
+      loadingDate:marketplaceAcceptance.loadingDate,
+      loadingSlot:marketplaceAcceptance.loadingSlot,
+    });
+    if(saved)setModal('');
   }
 
   const marketplaceStatusLabel=(source)=>{
@@ -513,13 +552,36 @@ export default function InvoicesPage() {
     </div>},
   ];
 
-  const marketplaceInvoices=useMemo(
-    ()=>invoices.filter(invoice=>invoice.marketplaceSource?.provider==='dehaat'),
-    [invoices],
-  );
+  const marketplaceInvoices=useMemo(()=>{
+    const priorityRank={urgent:0,high:1,normal:2,low:3};
+    return invoices.filter(invoice=>invoice.marketplaceSource?.provider==='dehaat').sort((a,b)=>{
+      const priorityDifference=(priorityRank[marketplacePriorityOf(a.marketplaceSource)]??2)-(priorityRank[marketplacePriorityOf(b.marketplaceSource)]??2);
+      if(priorityDifference)return priorityDifference;
+      const dateA=String(a.marketplaceSource?.customerDeliveryPreference?.dispatchDate||'9999-99-99');
+      const dateB=String(b.marketplaceSource?.customerDeliveryPreference?.dispatchDate||'9999-99-99');
+      if(dateA!==dateB)return dateA.localeCompare(dateB);
+      return new Date(a.createdAt||0).getTime()-new Date(b.createdAt||0).getTime();
+    });
+  },[invoices]);
   const marketplaceColumns=[
     {key:'orderNumber',label:'شماره سفارش دهات',render:r=><div><strong className="table-primary" dir="ltr">{r.marketplaceSource?.orderNumber||'—'}</strong><small className="table-subtext">{r.number}</small></div>},
     {key:'buyer',label:'خریدار',render:r=>r.marketplaceSource?.buyerName||'مشتری دهات'},
+    {key:'priority',label:'اولویت مشتری',render:r=>{
+      const priority=marketplacePriorityOf(r.marketplaceSource);
+      const variant=priority==='urgent'?'status-issued':priority==='high'?'status-draft':'status-paid';
+      return <span className={'status-pill '+variant}>{marketplacePriorityLabels[priority]||'عادی'}</span>;
+    }},
+    {key:'requestedSchedule',label:'زمان درخواستی مشتری',render:r=>{
+      const preference=r.marketplaceSource?.customerDeliveryPreference||{};
+      return <div><strong>{preference.dispatchDate?formatDate(preference.dispatchDate+'T12:00:00'):'ثبت نشده'}</strong>
+        <small className="table-subtext">{marketplaceSlotLabels[preference.slot]||'بازه ثبت نشده'} · {marketplaceMethodLabels[preference.method]||'روش ارسال نامشخص'}</small></div>;
+    }},
+    {key:'loadingSchedule',label:'زمان بارگیری',render:r=>{
+      const schedule=r.marketplaceSource?.businessLoadingSchedule;
+      return schedule?.loadingDate
+        ? <div><strong>{formatDate(schedule.loadingDate+'T12:00:00')}</strong><small className="table-subtext">{marketplaceSlotLabels[schedule.loadingSlot]||'—'}</small></div>
+        : <span className="muted-text">تعیین نشده</span>;
+    }},
     {key:'date',label:'تاریخ ثبت',render:r=>formatDate(r.createdAt)},
     {key:'total',label:'مبلغ سفارش',render:r=><strong>{formatMoney(r.totalMinor,'IRR')}</strong>},
     {key:'payout',label:'خالص پس از پورسانت',render:r=>formatMoney(r.marketplaceSource?.payoutAmountMinor??r.totalMinor,'IRR')},
@@ -527,9 +589,9 @@ export default function InvoicesPage() {
     {key:'actions',label:'عملیات',render:r=>{
       const stage=r.marketplaceSource?.fulfillmentStatus||'pending';
       const target=stage==='pending'?'accepted':stage==='accepted'?'preparing':stage==='preparing'?'ready':null;
-      const label=stage==='pending'?'تأیید سفارش':stage==='accepted'?'شروع آماده‌سازی':stage==='preparing'?'آماده بارگیری':null;
+      const label=stage==='pending'?'تأیید سفارش و تعیین بارگیری':stage==='accepted'?'شروع آماده‌سازی':stage==='preparing'?'آماده بارگیری':null;
       return <div className="row-actions">
-        {target&&can('invoices.issue')&&<button className="button button-small button-soft" onClick={()=>updateMarketplaceFulfillment(r,target)} disabled={processingInvoiceId===getId(r)}>{processingInvoiceId===getId(r)?'در حال ثبت...':label}</button>}
+        {target&&can('invoices.issue')&&<button className="button button-small button-soft" onClick={()=>stage==='pending'?openMarketplaceAcceptance(r):updateMarketplaceFulfillment(r,target)} disabled={processingInvoiceId===getId(r)}>{processingInvoiceId===getId(r)?'در حال ثبت...':label}</button>}
         <button className="icon-button" title="مشاهده جزئیات فاکتور" onClick={()=>openInvoiceDetails(r)}><Printer size={16}/></button>
       </div>;
     }},
@@ -661,6 +723,33 @@ export default function InvoicesPage() {
       </div>
       <DataTable columns={purchaseColumns} rows={purchaseInvoices} loading={loading} search={search} onSearch={setSearch} empty="فاکتور خریدی ثبت نشده است."/>
     </>}
+    <Modal open={modal==='marketplace-accept'} onClose={()=>setModal('')} title="تأیید سفارش و تعیین زمان بارگیری" description="زمان انتخابی مشتری را بررسی کنید و زمان آماده‌سازی برای دریافت کالا را ثبت کنید.">
+      {marketplaceAcceptance.invoice&&<form className="form-layout" onSubmit={confirmMarketplaceAcceptance}>
+        <section className="form-full invoice-cart-summary">
+          <div className="invoice-cart-summary-heading"><strong>درخواست مشتری</strong></div>
+          <div className="invoice-cart-summary-grid">
+            <div><span>اولویت</span><strong>{marketplacePriorityLabels[marketplacePriorityOf(marketplaceAcceptance.invoice.marketplaceSource)]||'عادی'}</strong></div>
+            <div><span>تاریخ درخواستی</span><strong>{marketplaceAcceptance.invoice.marketplaceSource?.customerDeliveryPreference?.dispatchDate?formatDate(marketplaceAcceptance.invoice.marketplaceSource.customerDeliveryPreference.dispatchDate+'T12:00:00'):'ثبت نشده'}</strong></div>
+            <div><span>بازه درخواستی</span><strong>{marketplaceSlotLabels[marketplaceAcceptance.invoice.marketplaceSource?.customerDeliveryPreference?.slot]||'ثبت نشده'}</strong></div>
+          </div>
+        </section>
+        <FormField label="تاریخ بارگیری" name="marketplace-loading-date" type="date"
+          value={marketplaceAcceptance.loadingDate}
+          min={tehranToday()}
+          max={marketplaceAcceptance.invoice.marketplaceSource?.customerDeliveryPreference?.dispatchDate||undefined}
+          onChange={value=>setMarketplaceAcceptance(current=>({...current,loadingDate:value}))} required/>
+        <FormField label="بازه زمانی بارگیری" name="marketplace-loading-slot" value={marketplaceAcceptance.loadingSlot}
+          options={[{value:'morning',label:'۹ تا ۱۲'},{value:'afternoon',label:'۱۲ تا ۱۵'},{value:'evening',label:'۱۵ تا ۱۸'}]}
+          onChange={value=>setMarketplaceAcceptance(current=>({...current,loadingSlot:value}))} required/>
+        <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
+        <div className="form-actions form-full">
+          <button type="button" className="button button-ghost" onClick={()=>setModal('')}>انصراف</button>
+          <button className="button button-primary" disabled={saving||processingInvoiceId===getId(marketplaceAcceptance.invoice)}>
+            {processingInvoiceId===getId(marketplaceAcceptance.invoice)?'در حال تأیید...':'تأیید سفارش و ثبت زمان بارگیری'}
+          </button>
+        </div>
+      </form>}
+    </Modal>
     <Modal open={modal==='purchase-create'} onClose={()=>setModal('')} title="ثبت فاکتور خرید" description="با ثبت فاکتور، اقلام به انبار انتخاب‌شده وارد می‌شوند. قیمت خرید اختیاری است." size="large">
       <form className="form-layout purchase-invoice-form" onSubmit={createPurchaseInvoice}>
         <FormField label="نام تأمین‌کننده" name="purchaseSupplier" value={purchaseForm.supplierName} onChange={v=>setPurchaseForm(current=>({...current,supplierName:v}))} required/>
