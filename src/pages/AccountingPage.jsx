@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, CheckCircle2, Scale, Wallet, Landmark, Clock3 } from 'lucide-react';
+import { BookOpen, CheckCircle2, Scale, Wallet, Landmark, Clock3, Receipt } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDate, formatMoney, getId } from '../lib/format';
 import PageHeader from '../components/PageHeader';
