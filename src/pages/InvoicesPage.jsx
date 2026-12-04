@@ -616,7 +616,7 @@ export default function InvoicesPage() {
             </ul>}
           </>}
           {traceDetails.targetOrder.localInvoice
-            ? <p className="marketplace-order-trace-success">فاکتور محلی پیدا شد: <b>{traceDetails.targetOrder.localInvoice.number}</b> · وضعیت: {traceDetails.targetOrder.localInvoice.status}</p>
+            ? <p className="marketplace-order-trace-success">فاکتور محلی پیدا شد: <b>{traceDetails.targetOrder.localInvoice.number}</b> · وضعیت فاکتور: {traceDetails.targetOrder.localInvoice.status} · مرحله: {traceDetails.targetOrder.localInvoice.fulfillmentStatus||'—'} · وضعیت تسویه: {traceDetails.targetOrder.localInvoice.settlementStatus||'—'}</p>
             : <p className="marketplace-order-trace-warning">برای این سفارش هنوز فاکتور محلی در پایگاه داده کسب‌وکار پیدا نشده است.</p>}
           {!!traceDetails.logs?.length&&<div className="marketplace-trace-events">
             <h4>مراحل ثبت‌شده در سرویس همگام‌سازی</h4>
@@ -625,6 +625,9 @@ export default function InvoicesPage() {
                 'invoice.prepared':'پیش‌نویس فاکتور آماده شد',
                 'inventory.reserved':'موجودی در دهات رزرو شد',
                 'invoice.issued':'فاکتور صادر شد',
+                'fulfillment.accepted':'فروشنده سفارش را تأیید کرد',
+                'fulfillment.preparing':'آماده‌سازی آغاز شد',
+                'fulfillment.ready':'سفارش آماده بارگیری شد',
                 'order.acknowledged':'ثبت موجودی در دهات تأیید شد',
                 'order.progress.sync':'به‌روزرسانی مرحله سفارش',
                 'settlement.wallet.credit':'ثبت واریز در کیف پول ریالی',
