@@ -747,7 +747,11 @@ export default function InvoicesPage() {
             {invoiceDetails.marketplaceSource?.provider==='dehaat'&&<>
               <div><span>شماره سفارش دهات</span><strong>{invoiceDetails.marketplaceSource.orderNumber}</strong></div>
               <div><span>خریدار در دهات</span><strong>{invoiceDetails.marketplaceSource.buyerName||'—'}</strong></div>
-              <div><span>وضعیت پرداخت</span><strong>کارسا در حساب واسط دهات</strong></div>
+              <div><span>مرحله عملیات</span><strong>{marketplaceStatusLabel(invoiceDetails.marketplaceSource)}</strong></div>
+              <div><span>وضعیت مالی</span><strong>{invoiceDetails.marketplaceSource.settlementStatus==='settled'?'تسویه‌شده':'در انتظار تحویل نهایی'}</strong></div>
+              <div><span>پورسانت دسته‌بندی</span><strong>{formatMoney(invoiceDetails.marketplaceSource.commissionAmountMinor||0,'IRR')}</strong></div>
+              <div><span>خالص قابل واریز</span><strong>{formatMoney(invoiceDetails.marketplaceSource.payoutAmountMinor??invoiceDetails.totalMinor,'IRR')}</strong></div>
+              <div><span>نرخ تبدیل زمان سفارش</span><strong>{formatNumber(invoiceDetails.marketplaceSource.exchangeRateTomanPerKarsha||0,2)} تومان / کارسا</strong></div>
             </>}
             {invoiceDetails.customerSnapshot?.phone&&<div><span>تلفن</span><strong>{invoiceDetails.customerSnapshot.phone}</strong></div>}
             {invoiceDetails.customerSnapshot?.nationalId&&<div><span>شناسه ملی</span><strong>{invoiceDetails.customerSnapshot.nationalId}</strong></div>}
