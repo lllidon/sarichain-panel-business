@@ -946,3 +946,41 @@ svg{flex-shrink:0}
   .marketplace-order-trace-form > div { flex-direction: column; }
   .marketplace-order-trace-form button { width: 100%; }
 }
+
+
+/* Marketplace settlement overview */
+.marketplace-financial-overview{
+  margin:0 0 20px;
+  padding:15px;
+  border:1px solid #dfe9e1;
+  border-radius:14px;
+  background:linear-gradient(145deg,#fff 0%,#f8fbf8 100%);
+}
+.marketplace-financial-overview>header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:13px;
+}
+.marketplace-financial-overview>header strong,
+.marketplace-financial-overview>header small{display:block}
+.marketplace-financial-overview>header strong{font-size:12px;color:#294a37}
+.marketplace-financial-overview>header small{margin-top:4px;color:#89968d;font-size:9px}
+.marketplace-financial-overview .financial-wallet-summary{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  margin-bottom:0;
+}
+.marketplace-financial-overview .summary-box{min-width:0;align-items:flex-start}
+.marketplace-financial-overview .summary-box>div:last-child{min-width:0}
+.marketplace-financial-overview .summary-box strong{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.marketplace-financial-overview .summary-box small{display:block;margin-top:4px;color:#87948b;font-size:8px;line-height:1.6}
+.marketplace-financial-overview .accounting-note{margin-top:12px}
+@media(max-width:900px){
+  .marketplace-financial-overview .financial-wallet-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:560px){
+  .marketplace-financial-overview{padding:11px}
+  .marketplace-financial-overview .financial-wallet-summary{grid-template-columns:1fr}
+  .marketplace-financial-overview>header{align-items:flex-start}
+}
