@@ -824,3 +824,7 @@ svg{flex-shrink:0}
   .warehouse-map-canvas{height:260px}
   .warehouse-map-heading{align-items:flex-start;flex-direction:column}
 }
+
+.invoice-number-cell{display:flex;align-items:center;gap:8px;min-width:0}
+.invoice-source-subtext{display:block;margin-top:3px;color:#8b978e;font-size:9px}
+.invoice-number-cell .source-pill{flex-shrink:0;background:#e8f3ec;color:#23744b}
