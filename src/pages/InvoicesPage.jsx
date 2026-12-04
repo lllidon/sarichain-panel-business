@@ -534,7 +534,10 @@ export default function InvoicesPage() {
           {traceDetails.targetOrder.core?.found&&<>
             <div className="marketplace-trace-facts">
               <span>وضعیت سفارش: <b>{traceDetails.targetOrder.core.orderStatus}</b></span>
-              <span>اقلام متصل به کسب‌وکار: <b>{formatNumber(traceDetails.targetOrder.core.mappedItemCount||0,0)} از {formatNumber(traceDetails.targetOrder.core.totalLineCount||0,0)}</b></span>
+              <span>اقلام کل سفارش: <b>{formatNumber(traceDetails.targetOrder.core.totalLineCount||0,0)}</b></span>
+              <span>اقلام با شناسه فروشنده: <b>{formatNumber(traceDetails.targetOrder.core.sellerLineCount||0,0)}</b></span>
+              <span>اقلام منطبق با کسب‌وکار: <b>{formatNumber(traceDetails.targetOrder.core.businessCandidateLineCount||0,0)}</b></span>
+              <span>اقلام قابل نگاشت: <b>{formatNumber(traceDetails.targetOrder.core.mappedItemCount||0,0)}</b></span>
               <span>وضعیت پرداخت: <b>{traceDetails.targetOrder.core.paymentStatus}</b></span>
               <span>وضعیت همگام‌سازی: <b>{traceDetails.targetOrder.core.businessSyncStatus}</b></span>
               <span>قابل دریافت از دهات: <b>{traceDetails.targetOrder.core.eligibleForCoreSync?'بله':'خیر'}</b></span>
@@ -542,7 +545,9 @@ export default function InvoicesPage() {
             </div>
             {[...(traceDetails.targetOrder.core.coreReasons||[]),...(traceDetails.targetOrder.core.payloadReasons||[])].length>0&&<ul className="marketplace-trace-reasons">
               {[...(traceDetails.targetOrder.core.coreReasons||[]),...(traceDetails.targetOrder.core.payloadReasons||[])].map(reason=><li key={reason}>{({
-                no_business_order_items:'هیچ قلمی از سفارش به این کسب‌وکار متصل نشده است.',
+                seller_line_missing:'هیچ قلمی از سفارش با شناسه فروشنده این کسب‌وکار ثبت نشده است.',
+              business_offer_not_matched:'شناسه عرضه سفارش با عرضه‌های این کسب‌وکار تطبیق ندارد.',
+              business_items_not_mappable:'اقلام سفارش پیدا شده‌اند اما به این کسب‌وکار قابل نگاشت نیستند.',
                 business_sync_already_completed:'دهات این سفارش را قبلاً همگام‌شده علامت زده است.',
                 terminal_order_status:'وضعیت سفارش نهایی است و برای همگام‌سازی ارسال نمی‌شود.',
                 payment_not_paid:'وضعیت پرداخت سفارش تأییدشده نیست.',
