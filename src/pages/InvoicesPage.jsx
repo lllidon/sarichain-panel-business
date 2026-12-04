@@ -453,6 +453,7 @@ export default function InvoicesPage() {
     card:'کارت‌خوان',
     cheque:'چک',
     other:'سایر',
+    dehaat_escrow:'تسویه از حساب امانی دهات',
   };
   function openPayment(row){setPayment({invoice:row,amountMinor:String(row.dueMinor||0),method:'cash',reference:''});setModal('payment');setError('');}
   async function savePayment(event){
@@ -466,6 +467,37 @@ export default function InvoicesPage() {
     }catch(err){setError(err.message);}
     finally{setSaving(false);}
   }
+
+  async function updateMarketplaceFulfillment(row,target){
+    const invoiceId=getId(row);
+    const orderId=String(row.marketplaceSource?.orderId||'');
+    if(!orderId)return;
+    setProcessingInvoiceId(invoiceId);
+    setError('');
+    setSuccess('');
+    try{
+      await api.patch('/marketplace-orders/'+encodeURIComponent(orderId)+'/fulfillment',{status:target});
+      setSuccess(target==='accepted'?'سفارش تأیید شد و برای آماده‌سازی ثبت شد.':target==='preparing'?'آماده‌سازی سفارش آغاز شد.':'سفارش برای دریافت راننده آماده شد.');
+      await load();
+    }catch(err){
+      setError(err.message||'به‌روزرسانی وضعیت سفارش ناموفق بود.');
+    }finally{
+      setProcessingInvoiceId('');
+    }
+  }
+
+  const marketplaceStatusLabel=(source)=>{
+    if(source?.settlementStatus==='settled')return 'تسویه‌شده';
+    const status=source?.fulfillmentStatus||'pending';
+    return ({
+      pending:'در انتظار تأیید کسب‌وکار',
+      accepted:'تأییدشده · در انتظار آماده‌سازی',
+      preparing:'در حال آماده‌سازی',
+      ready:'آماده بارگیری · در انتظار راننده',
+      handed_over:'تحویل راننده · در حال ارسال',
+      completed:'تحویل نهایی · در انتظار تسویه',
+    })[status]||status;
+  };
 
   const purchaseColumns=[
     {key:'number',label:'شماره فاکتور',render:r=><strong className="table-primary">{r.number}</strong>},
@@ -481,6 +513,28 @@ export default function InvoicesPage() {
     </div>},
   ];
 
+  const marketplaceInvoices=useMemo(
+    ()=>invoices.filter(invoice=>invoice.marketplaceSource?.provider==='dehaat'),
+    [invoices],
+  );
+  const marketplaceColumns=[
+    {key:'orderNumber',label:'شماره سفارش دهات',render:r=><div><strong className="table-primary" dir="ltr">{r.marketplaceSource?.orderNumber||'—'}</strong><small className="table-subtext">{r.number}</small></div>},
+    {key:'buyer',label:'خریدار',render:r=>r.marketplaceSource?.buyerName||'مشتری دهات'},
+    {key:'date',label:'تاریخ ثبت',render:r=>formatDate(r.createdAt)},
+    {key:'total',label:'مبلغ سفارش',render:r=><strong>{formatMoney(r.totalMinor,'IRR')}</strong>},
+    {key:'payout',label:'خالص پس از پورسانت',render:r=>formatMoney(r.marketplaceSource?.payoutAmountMinor??r.totalMinor,'IRR')},
+    {key:'fulfillment',label:'مرحله سفارش',render:r=><span className={'status-pill '+(r.marketplaceSource?.settlementStatus==='settled'?'status-paid':r.marketplaceSource?.fulfillmentStatus==='pending'?'status-draft':'status-issued')}>{marketplaceStatusLabel(r.marketplaceSource)}</span>},
+    {key:'actions',label:'عملیات',render:r=>{
+      const stage=r.marketplaceSource?.fulfillmentStatus||'pending';
+      const target=stage==='pending'?'accepted':stage==='accepted'?'preparing':stage==='preparing'?'ready':null;
+      const label=stage==='pending'?'تأیید سفارش':stage==='accepted'?'شروع آماده‌سازی':stage==='preparing'?'آماده بارگیری':null;
+      return <div className="row-actions">
+        {target&&can('invoices.issue')&&<button className="button button-small button-soft" onClick={()=>updateMarketplaceFulfillment(r,target)} disabled={processingInvoiceId===getId(r)}>{processingInvoiceId===getId(r)?'در حال ثبت...':label}</button>}
+        <button className="icon-button" title="مشاهده جزئیات فاکتور" onClick={()=>openInvoiceDetails(r)}><Printer size={16}/></button>
+      </div>;
+    }},
+  ];
+
   const columns=[
     {key:'number',label:'شماره فاکتور',render:r=><div className="invoice-number-cell"><strong className="table-primary">{r.number}</strong>{r.marketplaceSource?.provider==='dehaat'&&<span className="source-pill">از دهات</span>}</div>},
     {key:'customer',label:'مشتری',render:r=><div>{r.marketplaceSource?.provider==='dehaat'?(r.marketplaceSource.buyerName||'مشتری دهات'):(r.customerSnapshot?.displayName||'—')}{r.marketplaceSource?.provider==='dehaat'&&<small className="invoice-source-subtext">سفارش {r.marketplaceSource.orderNumber}</small>}</div>},
@@ -490,19 +544,20 @@ export default function InvoicesPage() {
     {key:'due',label:'مانده',render:r=>formatMoney(r.dueMinor,r.currencyCode)},
     {key:'status',label:'وضعیت',render:r=><span className={`status-pill status-${r.status}`}>{statusLabel(r.status)}</span>},
     {key:'actions',label:'عملیات',render:r=><div className="row-actions">
-      {r.status==='draft'&&can('invoices.issue')&&<button className="button button-small button-soft" onClick={()=>issue(r)} disabled={processingInvoiceId===getId(r)}>صدور</button>}
-      {r.status==='issuing'&&can('invoices.issue')&&<button className="button button-small button-soft" onClick={()=>issue(r)} disabled={processingInvoiceId===getId(r)}>{processingInvoiceId===getId(r)?'در حال تلاش...':'تلاش مجدد صدور'}</button>}
-      {['issued','partially_paid'].includes(r.status)&&can('payments.create')&&<button className="icon-button" title="ثبت دریافت وجه" onClick={()=>openPayment(r)}><Wallet size={16}/></button>}
-      {r.status==='draft'&&can('invoices.issue')&&<button className="icon-button danger-hover" title="ابطال پیش‌نویس" onClick={()=>voidDraft(r)}>×</button>}
+      {r.marketplaceSource?.provider!=='dehaat'&&r.status==='draft'&&can('invoices.issue')&&<button className="button button-small button-soft" onClick={()=>issue(r)} disabled={processingInvoiceId===getId(r)}>صدور</button>}
+      {r.marketplaceSource?.provider!=='dehaat'&&r.status==='issuing'&&can('invoices.issue')&&<button className="button button-small button-soft" onClick={()=>issue(r)} disabled={processingInvoiceId===getId(r)}>{processingInvoiceId===getId(r)?'در حال تلاش...':'تلاش مجدد صدور'}</button>}
+      {r.marketplaceSource?.provider!=='dehaat'&&['issued','partially_paid'].includes(r.status)&&can('payments.create')&&<button className="icon-button" title="ثبت دریافت وجه" onClick={()=>openPayment(r)}><Wallet size={16}/></button>}
+      {r.marketplaceSource?.provider!=='dehaat'&&r.status==='draft'&&can('invoices.issue')&&<button className="icon-button danger-hover" title="ابطال پیش‌نویس" onClick={()=>voidDraft(r)}>×</button>}
       <button className="icon-button" title="مشاهده جزئیات و چاپ فاکتور" onClick={()=>openInvoiceDetails(r)}><Printer size={16}/></button>
     </div>},
   ];
 
   return <>
-    <PageHeader eyebrow="فروش و تدارکات" title="فاکتورها" description="فاکتورهای فروش و خرید را مدیریت کنید؛ فاکتور خرید می‌تواند مستقیماً موجودی انبار را افزایش دهد." actions={invoiceView==='sales'?(can('invoices.create')&&can('warehouses.read')?<button className="button button-primary" onClick={openCreate}><Plus size={17}/> فاکتور فروش جدید</button>:null):(can('procurement.manage')&&can('inventory.write')&&can('warehouses.read')&&can('catalog.read')?<button className="button button-primary" onClick={openPurchaseCreate}><Plus size={17}/> فاکتور خرید جدید</button>:null)}/>
+    <PageHeader eyebrow="فروش و تدارکات" title="فاکتورها" description="فاکتورهای فروش و خرید را مدیریت کنید؛ فاکتور خرید می‌تواند مستقیماً موجودی انبار را افزایش دهد." actions={invoiceView==='sales'?(can('invoices.create')&&can('warehouses.read')?<button className="button button-primary" onClick={openCreate}><Plus size={17}/> فاکتور فروش جدید</button>:null):invoiceView==='purchase'?(can('procurement.manage')&&can('inventory.write')&&can('warehouses.read')&&can('catalog.read')?<button className="button button-primary" onClick={openPurchaseCreate}><Plus size={17}/> فاکتور خرید جدید</button>:null):null}/>
     <SuccessBanner>{success}</SuccessBanner><ErrorBanner>{error}</ErrorBanner>
     <div className="tabs-bar invoice-kind-tabs">
-      {can('invoices.read')&&<button className={invoiceView==='sales'?'tab-active':''} onClick={()=>setInvoiceView('sales')}><Receipt size={15}/> فاکتورهای فروش <span>{invoices.length}</span></button>}
+      {can('invoices.read')&&<button className={invoiceView==='sales'?'tab-active':''} onClick={()=>setInvoiceView('sales')}><Receipt size={15}/> فاکتورهای فروش <span>{invoices.length-marketplaceInvoices.length}</span></button>}
+      {can('invoices.read')&&<button className={invoiceView==='marketplace'?'tab-active':''} onClick={()=>setInvoiceView('marketplace')}><Truck size={15}/> سفارش‌های دهات <span>{marketplaceInvoices.length}</span></button>}
       {can('procurement.manage')&&<button className={invoiceView==='purchase'?'tab-active':''} onClick={()=>setInvoiceView('purchase')}><Truck size={15}/> فاکتورهای خرید <span>{purchaseInvoices.length}</span></button>}
     </div>
     {invoiceView==='sales'&&<>
@@ -581,6 +636,13 @@ export default function InvoicesPage() {
         </div>}
       </section>
       <DataTable columns={columns} rows={invoices} loading={loading} search={search} onSearch={setSearch} empty="فاکتوری برای نمایش وجود ندارد."/>
+    </>}
+    {invoiceView==='marketplace'&&<>
+      <div className="filter-row">
+        <div className="filter-label"><Truck size={18}/><span>سفارش‌های بازارگاه دهات</span></div>
+        <span className="muted-text">تسویه فقط پس از تأیید تحویل نهایی انجام می‌شود.</span>
+      </div>
+      <DataTable columns={marketplaceColumns} rows={marketplaceInvoices} loading={loading} search={search} onSearch={setSearch} empty="سفارشی از بازارگاه دهات برای این کسب‌وکار ثبت نشده است."/>
     </>}
     {invoiceView==='purchase'&&<>
       <div className="filter-row">
